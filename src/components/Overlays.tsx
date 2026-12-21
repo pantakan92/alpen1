@@ -84,6 +84,19 @@ function SOS() {
         ))}
       </div>
 
+      <details className="card space-y-3 p-4 text-sm">
+        <summary className="font-bold">ช่วยฉันหน่อย · หลงทาง รถผิดขบวน หรือเน็ตหลุด</summary>
+        <p>{st.day?'จุดนัดวันนี้ · '+day.meetups.join(' · '):'นอกช่วงทริป · ตรวจวันและที่พักก่อนใช้'}</p>
+        {[
+          ['หลงทางหรือพลัดหลง','หยุดในจุดที่ปลอดภัย ส่งตำแหน่งจากปุ่มด้านบนแล้วตกลงจุดนัดเดียวกัน','I am separated from my family. Could you help me call them?'],
+          ['ขึ้นรถผิด','ให้เจ้าหน้าที่ดูตั๋วและปลายทาง ถามจุดเปลี่ยนก่อนลง','Where should I change to get back on my route?'],
+          ['พลาดรถ','ตรวจรอบใหม่และสิทธิ์ตั๋วก่อนขึ้น '+(st.day?day.ifBroken.slow:''),'Is my ticket valid on the next service?'],
+          ['ไม่มีเน็ตหรือแบตใกล้หมด','จดที่พักด้านล่าง เปิดคู่มือที่บันทึกไว้ และเช็กรอบจากจอสถานี','Could you write down the next departure and platform?'],
+          ['กระเป๋าหาย','จดเวลา เลขขบวนและจุดที่เห็นล่าสุด ติดต่อเจ้าหน้าที่','Where is the lost property office?'],
+          ['อากาศไม่ดี','ดูประกาศปิดเส้นทางก่อนเดินต่อ '+(st.day?day.ifBroken.weather:''),'Which routes are open today?'],
+          ['กลับที่พัก','ตรวจชื่อที่พักด้านล่างแล้วยื่นที่อยู่ให้เจ้าหน้าที่','How can I get to this address?'],
+        ].map(([q,a,line])=><details key={q}><summary>{q}</summary><p>{a}</p><button className="text-left text-lg font-bold" onClick={()=>open({kind:'show',text:line,title:q})}>{line} ›</button></details>)}
+      </details>
       <button onClick={() => open({ kind: 'family' })} className="flex w-full items-center gap-3 rounded-2xl bg-gold/15 p-4 text-left">
         <Heart size={22} className="text-gold" />
         <span className="flex-1"><span className="block font-extrabold">การ์ดคุณแม่ · ถ้าพลัดหลง</span><span className="text-[12.5px] text-mute dark:text-white/55">เปิดเต็มจอ ยื่นให้เจ้าหน้าที่</span></span>

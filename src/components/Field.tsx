@@ -1,3 +1,4 @@
+import {downloadTour} from '../lib/pack'
 import { useEffect, useState } from 'react'
 import { DAYS, type Walk } from '../data'
 import { activities, fold, spare, photoWindow } from '../lib/field'
@@ -25,7 +26,9 @@ export function OfflineCheck(){
       set(ready?'พบแผน คู่มือ และหน้าทัวร์ในเครื่อง · รูป '+paths.filter(p=>p.endsWith('.webp')).length+' ไฟล์':'ยังตรวจไฟล์ได้ไม่ครบ · เปิดออนไลน์แล้วลองใหม่')
     }catch{set('เบราว์เซอร์ตรวจแคชไม่ได้ ลองเปิดในโหมดเครื่องบิน')}
   }
-  return <details className="card mt-3 p-4 text-sm"><summary className="font-bold">ความพร้อมออฟไลน์</summary>
+  return <details className="card mt-3 p-4 text-sm"><summary className="font-bold">ความพร้อมออฟไลน์ · ดาวน์โหลดคู่มือ</summary>
+    <button className="btn btn-primary mt-2 w-full" onClick={downloadTour}>บันทึกคู่มือ 7 วัน (.txt)</button>
+    <p>ไฟล์ส่วนตัวมีจุดนัดและที่พัก · แผนหลักพร้อมพิกัด ไม่มีแผนที่พื้นหลังหรือเสียงบันทึก เสียงอ่านออฟไลน์ต้องมีเสียงไทยในเครื่อง</p>
     <button className="btn btn-soft mt-2 w-full" onClick={check}>ตรวจไฟล์ในเครื่อง</button><p className="my-2" role="status">{result}</p>
     แผนที่พื้นหลัง เส้นทาง Google Maps รอบสดและการจองต้องใช้อินเทอร์เน็ต เก็บตั๋ว QR แยกในมือถือแล้วลองเปิดแอปใหม่ในโหมดเครื่องบิน</details>
 }

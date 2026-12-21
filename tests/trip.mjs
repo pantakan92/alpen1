@@ -4,6 +4,14 @@ const vite = await createServer({configFile:false, optimizeDeps:{noDiscovery:tru
 try {
   const load = name => vite.ssrLoadModule('/src/'+name+'.ts')
   const { DAYS, walkById } = await load('data/index')
+  const {cues,rail,narration}=await load("lib/tour")
+  for(const d of DAYS){
+    for(const w of d.walks){
+      assert.equal(cues[w.id].length,w.stops.length)
+      w.stops.forEach((s,i)=>assert(narration(w.id+":"+i,s).includes(cues[w.id][i])))
+    }
+    for(const e of d.events.filter(e=>e.kind==="train")) assert(rail[e.id]?.length>15)
+  }
   const { todayView, timedEvents } = await load('lib/engine')
   const { zEpoch, zParts } = await load('lib/time')
   const { usableService } = await load('lib/service')

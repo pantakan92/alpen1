@@ -12,7 +12,7 @@ if ('speechSynthesis' in window) {
 
 export const canSpeak = () => 'speechSynthesis' in window
 
-export function speak(text: string, lang: 'th-TH' | 'de-CH' | 'de-DE' | 'fr-FR' | 'en-GB' = 'th-TH', onEnd?: () => void) {
+export function speak(text: string, lang: 'th-TH' | 'de-CH' | 'de-DE' | 'fr-FR' | 'en-GB' = 'th-TH', onEnd?: () => void, onError?:()=>void) {
   if (!canSpeak()) return false
   window.speechSynthesis.cancel()
   const u = new SpeechSynthesisUtterance(text)
@@ -20,6 +20,7 @@ export function speak(text: string, lang: 'th-TH' | 'de-CH' | 'de-DE' | 'fr-FR' 
   const base = lang.slice(0, 2)
   const v = voices().find((x) => x.lang === lang) ?? voices().find((x) => x.lang.startsWith(base))
   if (v) u.voice = v
+  if(onError) u.onerror=onError
   u.rate = base === 'th' ? 1 : 0.85
   if (onEnd) {
     u.onend = onEnd

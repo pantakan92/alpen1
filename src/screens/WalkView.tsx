@@ -1,3 +1,5 @@
+import {Listen} from '../components/Tour'
+import {cues,narration} from '../lib/tour'
 import { NextStop } from '../components/Companion'
 import { Activities } from '../components/Field'
 import { previews } from '../lib/field'
@@ -46,6 +48,7 @@ export default function WalkView({ id }: { id: string }) {
     return () => setFocusWalk(null)
   }, [found])
 
+  useEffect(()=>()=>stopSpeak(),[id])
   const list = useMemo(() => {
     if (!found) return []
     return walkPlan(found.walk, mode).list
@@ -137,6 +140,7 @@ export default function WalkView({ id }: { id: string }) {
             {list.map((x, k) => (
               <StopCard
                 key={x.key}
+                stopKey={x.key}
                 lift={!!x.s.liftUrl}
                 id={`stop-${x.key}`}
                 n={k + 1}
@@ -262,7 +266,7 @@ function Mini({ icon: I, k, v }: { icon: typeof Clock; k: string; v: string }) {
   )
 }
 
-function StopCard({ lift, id, n, s, done, next, onToggle, onFocus }: { lift:boolean; id: string; n: number; s: Stop; done: boolean; next: boolean; onToggle: () => void; onFocus: () => void }) {
+function StopCard({ lift, stopKey, id, n, s, done, next, onToggle, onFocus }: { lift:boolean; stopKey:string; id: string; n: number; s: Stop; done: boolean; next: boolean; onToggle: () => void; onFocus: () => void }) {
   return (
     <li id={id} className={cx('card overflow-hidden transition-all', next && 'ring-2 ring-gold', done && 'opacity-70')}>
       <div className="flex gap-3 p-4">
@@ -279,6 +283,7 @@ function StopCard({ lift, id, n, s, done, next, onToggle, onFocus }: { lift:bool
             ถึง ~{s.at} · {lift?'กระเช้า':'เดิน'} {s.walk}′ · แวะ {s.stay}′
           </div>
           <p className="mt-1.5 text-[13.5px] leading-relaxed">{s.note}</p>
+          <div className="mt-2 text-sm"><p>{cues[stopKey.split(':')[0]]?.[Number(stopKey.split(':')[1])]}</p><Listen text={narration(stopKey,s)}/></div>
           {s.lens && <div className="mt-1.5 flex items-center gap-1.5 text-[12px] text-mute dark:text-white/55"><Camera size={13} /> {s.lens}</div>}
         </div>
       </div>

@@ -1,3 +1,5 @@
+import { LaunchTour,WindowGuide } from '../components/Tour'
+import {rail} from '../lib/tour'
 import { TravelSteps } from '../components/Companion'
 import { OfflineCheck, SpareTime } from '../components/Field'
 import { defaultMode, walkPlan } from '../lib/walkPlan'
@@ -102,6 +104,7 @@ function PreTrip({ now, daysToGo, zDate }: { now: number; daysToGo: number; zDat
           </button>
         </div>
 
+        <LaunchTour/>
         <CalendarCard className="mt-3" />
         <OfflineCheck/>
 
@@ -222,6 +225,7 @@ function TripDay({ day, now }: { day: Day; now: number }) {
     <>
       <Hero day={day} now={now} progress={v.progress} />
       <div className="mx-auto max-w-xl px-4">
+        <LaunchTour/>
         {pb && (
           <div className="-mt-4 relative z-10 mb-1 flex items-center gap-3 rounded-2xl bg-gold px-4 py-3 text-white shadow-lg">
             <Shuffle size={20} />
@@ -497,7 +501,8 @@ function NowCard({ day, v, now }: { day: Day; v: ReturnType<typeof todayView>; n
 
         {!travelling && !inConfirm && <TargetBlock day={day} v={v} now={now} />}
 
-         {guidance==='guided' && <TravelSteps ev={ev} day={day}/>}
+         {rail[ev.id]&&<WindowGuide day={day} e={ev}/>}
+         {guidance==='guided' ? <TravelSteps ev={ev} day={day}/>:<details className="mt-3 text-sm"><summary>วิธีไปทีละขั้น</summary><TravelSteps ev={ev} day={day}/></details>}
         {walk && !ev.depart && <SpareTime walk={walk} now={now} deadline={Math.min(ev.e,v.target?.leaveAt??ev.e,ev.leaveBy?zEpoch(day.date,ev.leaveBy):ev.e)}/>}
         {guidance==='normal' && ev.steps && ev.steps.length > 0 && (
           <div className="mt-4">

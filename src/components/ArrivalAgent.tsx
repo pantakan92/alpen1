@@ -1,3 +1,4 @@
+import {narration} from '../lib/tour'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { walkById, type Stop } from '../data'
 import { useNow } from '../lib/clock'
@@ -94,7 +95,7 @@ function Watch({ walkId }: { walkId: string }) {
     setState((s) => ({ ...s, stops: { ...s.stops, [hit.key]: true } }))
     if ((navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive) navigator.vibrate?.(120)
     toast(`📍 ถึง ${hit.s.name} แล้ว · เช็กอินให้อัตโนมัติ`)
-    if (voice) speak(`ถึง ${hit.s.name} แล้ว. ${hit.s.note}`)
+    if (voice) speak(narration(hit.key,hit.s))
   }, [fix, tick, walkId, visited, voice])
 
   return null
