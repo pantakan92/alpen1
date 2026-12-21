@@ -29,6 +29,8 @@ export default function ArrivalAgent() {
   const focus = useFocusWalk()
   const now = useNow(30)
   if (!gps) return null
+  const trip=tripStatus(now)
+  if (focus && walkById(focus)?.day.n!==trip.day?.n) return null
   let walkId = focus
   if (!walkId) {
     const st = tripStatus(now)

@@ -1,3 +1,4 @@
+import { NextStop } from '../components/Companion'
 import { Activities } from '../components/Field'
 import { previews } from '../lib/field'
 import { defaultMode, walkPlan } from '../lib/walkPlan'
@@ -36,6 +37,7 @@ export default function WalkView({ id }: { id: string }) {
   const [mode, setMode] = useState<Mode>(defaultMode(energy))
   const [speaking, setSpeaking] = useState(false)
   const [focus, setFocus] = useState<{ lat: number; lng: number } | null>(null)
+  const guided=useStore(s=>s.settings.guidance==='guided')
   const gps = useStore((s) => s.settings.gps)
 
   useEffect(() => {
@@ -105,7 +107,8 @@ export default function WalkView({ id }: { id: string }) {
             <Mini icon={Footprints} k="เดิน" v={`${walkMin}′`} />
             <Mini icon={Clock} k="แวะ" v={`${stayMin}′`} />
           </div>
-          {list[nextIdx]?.s.liftUrl ? <p className="mt-2 text-sm">ช่วงถัดไปใช้กระเช้า ตรวจสถานะกับเจ้าหน้าที่ก่อนขึ้น</p> : <GpsBar next={nextIdx >= 0 ? list[nextIdx].s : undefined} relaxed={mode === 'easy' || energy === 'relax'} />}
+          {guided&&list[nextIdx]?<NextStop key={list[nextIdx].key} day={day} walk={walk} point={list[nextIdx]} n={nextIdx+1} total={list.length}/> : null}
+          {list[nextIdx]?.s.liftUrl ? <p className="mt-2 text-sm">ช่วงถัดไปใช้กระเช้า ตรวจสถานะกับเจ้าหน้าที่ก่อนขึ้น</p> : (!guided||!gps) && <GpsBar next={nextIdx >= 0 ? list[nextIdx].s : undefined} relaxed={mode === 'easy' || energy === 'relax'} />}
           {mode === 'easy' && (
             <div className="mt-3 rounded-xl bg-glacier/70 px-3 py-2 text-[12.5px] dark:bg-white/5">คุณแม่: {day.mom.walking} · พักได้ที่ {day.mom.wait}</div>
           )}

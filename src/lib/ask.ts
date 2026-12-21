@@ -1,3 +1,4 @@
+import { guideSteps,localGuide,stepKey,questions } from './guideSteps'
 import { DAYS, type Day } from '../data'
 import { stayById, FLIGHTS } from '../data/places'
 import { PLAN_B, WHAT_IF, planStepsForDay } from '../data/planb'
@@ -18,6 +19,17 @@ export function offlineAnswer(qRaw: string, now: number): string {
   const st = tripStatus(now)
   const day: Day = st.day ?? (st.phase === 'pre' ? DAYS[0] : DAYS[6])
   const s = getState()
+
+  if (questions.includes(qRaw.trim())) {
+    const view=todayView(day,now,s)
+    const ev=view.current??view.next
+    if(!st.day || !ev)return 'ยังไม่มีช่วงเดินทางปัจจุบัน · เปิดโหมดจำลองใน Today เพื่อทดลองก่อนเที่ยว'
+    const aboard=s.board[ev.id]==='boarded'
+    const pending=guideSteps(ev,day,aboard).filter((_,i)=>!s.checks[stepKey(ev,aboard)+i])
+    const timeLeft=Math.max(0,Math.floor((Math.min(ev.e,view.target?.leaveAt??ev.e)-now)/60000))
+    if ((ev.depart||!view.current)&&[questions[3],questions[4]].includes(qRaw.trim())) return 'ตรวจรอบและชานชาลาก่อน · '+ev.title+' ตามแผน '+ev.start+' ยังยืนยันเวลาว่างไม่ได้'
+    return localGuide(qRaw.trim(),day,ev,pending,timeLeft)??ev.detail
+  }
 
   const dayMatch = q.match(/(?:วันที่|day)\s*([1-7])\b/) || q.match(/\b(2[6-9]|3[01])\s*ธ/)
   let target = day

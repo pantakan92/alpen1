@@ -33,12 +33,26 @@ try {
   assert.equal(fold("Mürren"),"murren")
   assert.equal(spare(time("12:05"),time("11:50"),10),5)
   assert.equal(spare(time("11:05"),time("11:50"),10),0)
+  const {guideSteps, localGuide, questions, stepKey, observe} = await load('lib/guideSteps')
+  const keys=new Set()
+  for(const d of DAYS)for(const e of timedEvents(d,state)){
+    const steps=guideSteps(e,d)
+    assert(steps.length>=2,e.id)
+    assert(steps.every(t=>t && !t.includes('undefined')),e.id)
+    const k=stepKey(e,false)
+    assert(!keys.has(k))
+    keys.add(k)
+    if(e.depart)assert.notEqual(stepKey(e,true),k)
+    for(const q of questions)assert(localGuide(q,d,e,steps,15)?.length,e.id+' '+q)
+  }
+  console.log('Guided',keys.size,'events')
   const ids = new Set()
   for (const d of DAYS) {
     for (const e of d.events) if(e.walkId) assert(d.walks.some(w=>w.id===e.walkId),e.id)
     for (const w of d.walks) {
       assert(!ids.has(w.id),w.id)
       ids.add(w.id)
+      assert(observe[w.id], w.id)
       assert(activities[w.id].length>0)
       for(const item of activities[w.id]) assert.equal(new URL(item[4]).protocol,"https:")
       w.stops.forEach((s,i)=>{if(!i || s.liftUrl)return;const prev=w.stops[i-1]; assert(Math.hypot(111000*(s.lat-prev.lat),77000*(s.lng-prev.lng))<=95*s.walk+50,w.id+" check distance to "+s.name)})

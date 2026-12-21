@@ -8,7 +8,6 @@ import { go } from '../lib/router'
 import { gSearch, gWalk } from '../lib/links'
 import { freshFix, distance, useGeoWhen, walkMinutes } from '../lib/geo'
 import { fmtClock } from '../lib/time'
-import { type TimedEvent } from '../lib/engine'
 import { Ext } from './ui'
 
 export function OfflineCheck(){
@@ -76,19 +75,6 @@ export function Explore(){
   return <div className="mt-3"><input type="search" aria-label="ค้นหาทั้งทริป" className="card w-full p-4" placeholder="เมือง จุดแวะ อาหาร เลนส์ รถไฟ หรือตั๋ว" value={q} onChange={e=>set(e.target.value)}/>
     <div className="mt-2 flex flex-wrap gap-2">{[0,...DAYS.map(d=>d.n)].map(n=><button key={n} className={'btn '+(filter===n?'btn-primary':'btn-soft')} onClick={()=>select(n)}>{n||'ทุกวัน'}</button>)}</div>
     {results.length?results:<p className="p-4">ไม่พบ ลองเลือกทุกวันหรือใช้ชื่อเมืองสั้น ๆ</p>}</div>
-}
-
-export function Guided({ev}:{ev:TimedEvent}){
-  const checks=useStore(s=>s.checks)
-  const steps=ev.steps?.length?ev.steps:[ev.detail,ev.depart?'ตรวจชื่อปลายทาง เวลา และชานชาลาที่ป้ายจริงก่อนขึ้น':'ตรวจเวลาที่ต้องออกและจุดนัดถัดไป']
-  const key='step:'+ev.id+':'+ev.s+':'
-  const i=steps.findIndex((_,j)=>!checks[key+j])
-  const dest=ev.from||ev.title
-  return <div className="mt-3 space-y-2 text-sm"><b>{i<0?'ครบขั้นตอนแล้ว':('ขั้น '+(i+1)+' / '+steps.length)}</b><p>{steps[i]}</p>
-    {i>=0&&<button className="btn btn-soft w-full" onClick={()=>toggleCheck(key+i,true)}>ทำขั้นนี้แล้ว</button>}
-    {i!==0&&<button className="underline" onClick={()=>toggleCheck(key+(i<0?steps.length-1:i-1),false)}>ย้อนหนึ่งขั้น</button>}
-    <details><summary>หาทางไม่เจอ</summary><p className="my-2 text-lg">Could you show me the way to {dest}?</p>
-    <Ext href={gSearch(dest)} className="underline">ค้นหาในแผนที่</Ext> · <button onClick={()=>go('guide/talk')}>ภาษาและป้าย</button></details></div>
 }
 
 export function SpareTime({walk,deadline,now}:{walk:Walk;deadline:number;now:number}){

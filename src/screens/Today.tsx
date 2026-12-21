@@ -1,4 +1,5 @@
-import { Guided, OfflineCheck, SpareTime } from '../components/Field'
+import { TravelSteps } from '../components/Companion'
+import { OfflineCheck, SpareTime } from '../components/Field'
 import { defaultMode, walkPlan } from '../lib/walkPlan'
 import { useMemo, useState } from 'react'
 import {
@@ -262,6 +263,7 @@ function TripDay({ day, now }: { day: Day; now: number }) {
 
         {v.next && !v.finished && <NextUp ev={v.next} now={now} later={v.events.filter((e) => e.s > v.next!.s && !v.past.has(e.id)).slice(0, 1)} />}
 
+        {s.settings.guidance==='guided'&&v.next&&!v.finished&&<details className="card mt-3 p-4 text-sm" key={v.next.id}><summary>เตรียมตัวช่วงถัดไป · {v.next.title}</summary><TravelSteps ev={v.next} day={day} preview/></details>}
         <QuickActions day={day} v={v} />
 
         {evening && NIGHT_CHECK[nightKey] && (
@@ -495,7 +497,7 @@ function NowCard({ day, v, now }: { day: Day; v: ReturnType<typeof todayView>; n
 
         {!travelling && !inConfirm && <TargetBlock day={day} v={v} now={now} />}
 
-         {guidance==='guided' && <Guided ev={ev}/>}
+         {guidance==='guided' && <TravelSteps ev={ev} day={day}/>}
         {walk && !ev.depart && <SpareTime walk={walk} now={now} deadline={Math.min(ev.e,v.target?.leaveAt??ev.e,ev.leaveBy?zEpoch(day.date,ev.leaveBy):ev.e)}/>}
         {guidance==='normal' && ev.steps && ev.steps.length > 0 && (
           <div className="mt-4">
@@ -826,6 +828,7 @@ function QuickActions({ day, v }: { day: Day; v: ReturnType<typeof todayView> })
 }
 
 export function Timeline({ day, events, past, current, now, live }: { day?: Day; events: TimedEvent[]; past?: Set<string>; current?: TimedEvent; now?: number; live?: boolean }) {
+  const guided=useStore(s=>s.settings.guidance==='guided')
   return (
     <div className="card px-4 py-2">
       {events.map((e, i) => {
@@ -855,6 +858,7 @@ export function Timeline({ day, events, past, current, now, live }: { day?: Day;
               </div>
               <div className="text-[14.5px] font-semibold leading-snug">{e.title}</div>
               <div className="text-[12.5px] leading-snug text-mute dark:text-white/50">{e.detail}</div>
+              {guided&&day&&<details className="mt-1 text-sm"><summary>วิธีไปทีละขั้น</summary><TravelSteps day={day} ev={e} preview/></details>}
               {live && !isPast && liveable(e) && <LiveTrain from={e.from!} to={e.to!} planned={e.s} className="mt-1.5" />}
             </div>
           </div>

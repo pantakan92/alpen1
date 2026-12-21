@@ -11,6 +11,10 @@ import { useOverlay, close, open, toast, confirmAsk } from '../lib/bus'
 import { useStore, setState, setPlanB, addAdjust, markBoard, getState, type ChatMsg } from '../lib/store'
 import { nowMs, useNow, startSim, stopSim, shiftSim } from '../lib/clock'
 import { tripStatus, todayView, timedEvents } from '../lib/engine'
+import { useRoute } from '../lib/router'
+import { walkById } from '../data'
+import { activities } from '../lib/field'
+import { observe, questions } from '../lib/guideSteps'
 import { offlineAnswer, askClaude, askOpenRouter, aiError } from '../lib/ask'
 import { gWalk, gTransitHere, SBB, tel, METEO } from '../lib/links'
 import { speak, canSpeak, stopSpeak } from '../lib/speech'
@@ -450,6 +454,21 @@ function Ask({ initial }: { initial?: string }) {
   const [live, setLive] = useState('')
   const ctrl = useRef<AbortController | null>(null)
   const end = useRef<HTMLDivElement>(null)
+  const clock=useNow(30)
+  const state=useStore(s=>s)
+  const day=tripStatus(clock).day
+  const view=day&&todayView(day,clock,state)
+  const [screen,walkId]=useRoute()
+  const tour=screen==='walk' && walkId ? walkById(walkId) : undefined
+  const local:Record<string,string>={}
+  if(tour&&ai.guidance==='guided'){
+    const {walk,day:tourDay}=tour
+    const a=activities[walk.id]?.[0]
+    local['ที่นี่มีอะไรให้ดู']=[walk.title,observe[walk.id],walk.story?.text].filter(Boolean).join('\n')
+    if(a)local['กิจกรรมที่นี่ราคาเท่าไหร่']=[a[0],a[2],a[3],a[4]].join('\n')
+    local['จุดพักของวันนี้']=[tourDay.title,tourDay.mom.warm,tourDay.mom.wait,tourDay.mom.toilets].join('\n')
+  }
+  const guided=ai.guidance==='guided'&&day ? (view?.current?.depart ? [questions[0],questions[1],questions[2]] : questions) : []
   const sentInitial = useRef(false)
 
   const push = (m: ChatMsg) => setState((s) => ({ ...s, chat: [...s.chat, m].slice(-40) }))
@@ -460,8 +479,12 @@ function Ask({ initial }: { initial?: string }) {
     setText('')
     const userMsg: ChatMsg = { role: 'user', text: question, ts: Date.now() }
     push(userMsg)
+    if(Object.hasOwn(local,question)){
+      push({role:'assistant',text:local[question],ts:Date.now(),src:'offline'})
+      return
+    }
     const online = navigator.onLine
-    if (!ready || !online) {
+    if (questions.includes(question) || !ready || !online) {
       push({ role: 'assistant', text: offlineAnswer(question, nowMs()), ts: Date.now(), src: 'offline' })
       return
     }
@@ -526,7 +549,7 @@ function Ask({ initial }: { initial?: string }) {
               <Globe size={13} /> ค้นเว็บ{ai.webSearch ? ' เปิด' : ''}
             </button>
           )}
-          {SUGGEST.map((s) => <button key={s} onClick={() => send(s)} disabled={busy} className="h-8 shrink-0 rounded-full bg-black/[0.05] px-3 text-[12.5px] font-semibold disabled:opacity-50 dark:bg-white/[0.08]">{s}</button>)}
+          {[...Object.keys(local),...(tour?[]:guided),...SUGGEST].map((s) => <button key={s} onClick={() => send(s)} disabled={busy} className="h-8 shrink-0 rounded-full bg-black/[0.05] px-3 text-[12.5px] font-semibold disabled:opacity-50 dark:bg-white/[0.08]">{s}</button>)}
         </div>
         <form onSubmit={(e) => { e.preventDefault(); send(text) }} className="flex items-end gap-2 pb-1">
           {chat.length > 0 && !busy && (

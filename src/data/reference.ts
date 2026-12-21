@@ -306,7 +306,7 @@ export const AIRPORT_STEPS = [
   { when: '25 ธ.ค.', title: 'กรุงเทพฯ → สิงคโปร์', text: 'ตอนเช็กอินถามว่ากระเป๋าติดป้ายถึง ZRH หรือไม่ และได้บัตร SQ346 แล้วหรือยัง' },
   { when: 'Changi', title: '23:30 → 01:30', text: 'ตามป้าย Transfer หาจอ SQ346 ไป Zürich ตรวจอาคารและประตู เดินไปก่อนแวะร้าน' },
   { when: '26 ธ.ค.', title: 'ถึง Zürich 08:00', text: 'ตม. EES ครั้งแรก (สแกนนิ้ว + ถ่ายหน้า) → รับกระเป๋า → ตามป้ายรถไฟ' },
-  { when: '1 ม.ค.', title: 'Zürich → Muscat', text: 'คืนภาษีก่อนโหลดกระเป๋า · เช็กป้ายกระเป๋าถึง BKK และบัตร WY817 · ถึง Muscat 05:50' },
+  { when: '1 ม.ค.', title: 'Zürich → Muscat', text: 'แจ้งเรื่อง VAT ตอนเช็กอินก่อนส่งกระเป๋า · เช็กป้ายกระเป๋าถึง BKK และบัตร WY817 · ถึง Muscat 05:50' },
   { when: 'Muscat', title: 'รอ 16 ชม. 10 นาที', text: 'ตั้งเตือน 19:00 เช็กจอ WY817 ออก 22:00 · ออกนอกสนามบินต้องตรวจสิทธิ์เข้าเมืองก่อน' },
 ]
 export const AIRPORT_PHRASE = 'Is my luggage checked through to my final destination? Where is the transfer desk?'

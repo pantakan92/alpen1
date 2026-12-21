@@ -10,7 +10,7 @@ const bridge = 'https://zermatt.swiss/en/p/viewpoint-kirchbruecke-bridge-01tVj00
 export const activities:Record<string, Activity[]> = {
   gruyeres:[['Château de Gruyères',60,'ผู้ใหญ่ CHF 13','แสดงพาสและถามสิทธิ์ที่เคาน์เตอร์ก่อนจ่าย ตรวจเวลารับคนสุดท้าย','https://www.chateau-gruyeres.ch/en/information/','Château de Gruyères']],
   'bern-night':[['Zytglogge',15,'ชมภายนอกฟรี','ไม่ต้องจอง ถ้าจะเข้าชมหอนาฬิกาต้องเลือกทัวร์แยก ตรวจรอบก่อนเดินไป','https://bern.com/en/explore/guided-city-tours/tour-of-the-clock-tower','Zytglogge Bern']],
-  'zermatt-transfer':[['รถไฟขึ้น Gornergrat',35,'งบเดิม CHF 51 ไปกลับหลังส่วนลด · เช็กราคาอีกครั้ง','เลือก Zermatt–Gornergrat ไปกลับ ระบุ Swiss Travel Pass ตรวจการแวะ Riffelberg ก่อนจ่าย','https://www.gornergrat.ch/en/','Gornergrat Bahn Zermatt']],
+  'zermatt-transfer':[['รถไฟขึ้น Gornergrat',35,'ไปกลับฤดูหนาว CHF 102 · หากได้ส่วนลด 50% เหลือ CHF 51','เลือก Zermatt–Gornergrat ไปกลับ ระบุ Swiss Travel Pass ตรวจการแวะ Riffelberg ก่อนจ่าย','https://www.gornergrat.ch/en/pages/prices-gornergrat-bahn','Gornergrat Bahn Zermatt']],
   gornergrat:[['ZOOOM the Matterhorn',20,'รวมในตั๋วไปกลับ Zermatt–Gornergrat','เก็บตั๋วรถไฟไว้แสดงที่ทางเข้า ตรวจเวลาเปิดก่อนลงจากจุดชมวิว','https://www.gornergrat.ch/en/products/zooom-the-matterhorn','ZOOOM the Matterhorn Gornergrat']],
   riffelberg:[['ถ่ายรถไฟแดงจากสถานี',10,'ไม่มีงบเพิ่มเมื่อใช้ตั๋วที่แวะได้','ตรวจว่าขบวนกลับจอดที่นี่ ถ่ายจากพื้นที่ผู้โดยสารเท่านั้น','https://www.gornergrat.ch/en/','Riffelberg Bahnhof']],
   'zermatt-village-pm':[['Matterhorn Museum',60,'CHF 12 · Swiss Travel Pass เข้าฟรี','27 ธ.ค. เปิด 15:00–18:00 แสดงพาสที่ทางเข้า ใช้แทนช่วงขึ้น Riedweg หากเวลาไม่พอ','https://zermatt.swiss/en/p/product-01tVj000005DjZ9IAK','Matterhorn Museum Zermatlantis']],
