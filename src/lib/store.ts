@@ -106,7 +106,7 @@ const initial: State = {
     voice: false,
     aiProvider: 'openrouter',
     orKey: '',
-    orModel: 'meta/muse-ember-1.1',
+    orModel: 'deepseek/deepseek-v4.1-flash-1214',
     webSearch: false,
     aiLocation: false,
   },
@@ -130,6 +130,8 @@ function load(): State {
     const raw = localStorage.getItem(KEY)
     if (!raw) return initial
     const parsed = JSON.parse(raw) as Partial<State>
+    // moved off the Meta models: devices that saved one pick up the new default
+    if (parsed.settings?.orModel?.startsWith('meta/')) parsed.settings.orModel = initial.settings.orModel
     return { ...initial, ...parsed, settings: { ...initial.settings, ...(parsed.settings ?? {}), aiLocation: parsed.settings?.aiLocationConsent === true && parsed.settings.aiLocation === true }, sim: { ...initial.sim } }
   } catch {
     return initial
