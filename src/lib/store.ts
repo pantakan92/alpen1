@@ -70,7 +70,9 @@ export interface State {
     webSearch: boolean
     /** send the current position to the AI provider with each question */
     aiLocation: boolean
+    aiLocationConsent?: boolean
   }
+  bookingRefs: Record<string, string>
   sim: { on: boolean; base: number; real: number }
   done: Record<string, number>
   board: Record<string, 'boarded' | 'missed'>
@@ -106,8 +108,9 @@ const initial: State = {
     orKey: '',
     orModel: 'openrouter/auto',
     webSearch: false,
-    aiLocation: true,
+    aiLocation: false,
   },
+  bookingRefs: {},
   sim: { on: false, base: 0, real: 0 },
   done: {},
   board: {},
@@ -127,13 +130,14 @@ function load(): State {
     const raw = localStorage.getItem(KEY)
     if (!raw) return initial
     const parsed = JSON.parse(raw) as Partial<State>
-    return { ...initial, ...parsed, settings: { ...initial.settings, ...(parsed.settings ?? {}) }, sim: { ...initial.sim, ...(parsed.sim ?? {}) } }
+    return { ...initial, ...parsed, settings: { ...initial.settings, ...(parsed.settings ?? {}), aiLocation: parsed.settings?.aiLocationConsent === true && parsed.settings.aiLocation === true }, sim: { ...initial.sim } }
   } catch {
     return initial
   }
 }
 
 let state: State = load()
+let realState: State | null = null
 const listeners = new Set<() => void>()
 let saveTimer: number | undefined
 
@@ -141,7 +145,7 @@ function persist() {
   window.clearTimeout(saveTimer)
   saveTimer = window.setTimeout(() => {
     try {
-      localStorage.setItem(KEY, JSON.stringify(state))
+      localStorage.setItem(KEY, JSON.stringify(realState ?? state))
     } catch {
       /* storage full: keep in memory */
     }
@@ -153,7 +157,17 @@ export function getState() {
 }
 
 export function setState(fn: (s: State) => State) {
-  state = fn(state)
+  const next = fn(state)
+  if (!state.sim.on && next.sim.on) {
+    realState = state
+    // All mutations during simulation affect an isolated in-memory copy.
+    state = { ...structuredClone(next), settings: { ...next.settings, gps: false, notify: false, aiLocation: false, apiKey: '', orKey: '' } }
+  } else if (state.sim.on && !next.sim.on && realState) {
+    state = realState
+    realState = null
+  } else {
+    state = next
+  }
   persist()
   listeners.forEach((l) => l())
 }
@@ -165,7 +179,8 @@ export function subscribe(l: () => void) {
 
 window.addEventListener('storage', (e) => {
   if (e.key === KEY) {
-    state = load()
+    if (realState) realState = load()
+    else state = load()
     listeners.forEach((l) => l())
   }
 })
@@ -178,7 +193,7 @@ export function useStore<T>(sel: (s: State) => T): T {
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)
 
 export function setSetting<K extends keyof State['settings']>(k: K, v: State['settings'][K]) {
-  setState((s) => ({ ...s, settings: { ...s.settings, [k]: v } }))
+  setState((s) => ({ ...s, settings: { ...s.settings, [k]: v, ...(k === 'aiLocation' ? { aiLocationConsent: v === true } : {}) } }))
 }
 
 export function toggleCheck(key: string, v?: boolean) {
@@ -241,11 +256,12 @@ export function clearAdjust(day: number) {
 }
 
 export function exportData(): string {
-  return JSON.stringify({ ...state, settings: { ...state.settings, apiKey: '', orKey: '' } }, null, 2)
+  const saved = realState ?? state
+  return JSON.stringify({ ...saved, bookingRefs: {}, settings: { ...saved.settings, apiKey: '', orKey: '' } }, null, 2)
 }
 
 export function importData(json: string) {
   const parsed = JSON.parse(json) as State
   if (parsed?.v !== 1) throw new Error('ไฟล์ไม่ใช่ข้อมูล ALPEN')
-  setState((s) => ({ ...initial, ...parsed, settings: { ...initial.settings, ...parsed.settings, apiKey: s.settings.apiKey, orKey: s.settings.orKey } }))
+  setState((s) => ({ ...initial, ...parsed, sim: s.sim, bookingRefs: s.bookingRefs, settings: { ...initial.settings, ...parsed.settings, apiKey: s.settings.apiKey, orKey: s.settings.orKey } }))
 }

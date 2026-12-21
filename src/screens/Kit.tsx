@@ -5,9 +5,9 @@ import {
 } from 'lucide-react'
 import { STAYS, FLIGHTS, STATIONS } from '../data/places'
 import { DOCUMENTS, PASS, COUNTDOWN, NIGHT_CHECK, PACKING, CHECKOUT_LIST, APPS, LEADER_NOTES, AIRPORT_STEPS, AIRPORT_PHRASE } from '../data/reference'
-import { PLAN_B } from '../data/planb'
+import { PLAN_B, planStepsForDay } from '../data/planb'
 import { DAYS } from '../data'
-import { useStore, toggleCheck, setPlanB } from '../lib/store'
+import { useStore, toggleCheck, setPlanB, setState } from '../lib/store'
 import { useNow } from '../lib/clock'
 import { zParts, thDate } from '../lib/time'
 import { gWalk, gSearch, tel, SBB } from '../lib/links'
@@ -66,9 +66,25 @@ function CopyChip({ v, label }: { v: string; label?: string }) {
   )
 }
 
+function PrivateBookingRef({ id }: { id: string }) {
+  const value = useStore((s) => s.bookingRefs[id] ?? '')
+  const [show, setShow] = useState(false)
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <input aria-label="รหัสจองส่วนตัว" type={show ? 'text' : 'password'} autoComplete="off" spellCheck={false} placeholder="กรอกรหัสจอง" value={value} onChange={(e) => {
+        const v = e.target.value
+        setState((s) => ({ ...s, bookingRefs: { ...s.bookingRefs, [id]: v } }))
+      }} className="w-36 rounded-lg border border-black/10 bg-transparent px-2 py-2 dark:border-white/20" />
+      <button className="chip" onClick={() => setShow((v) => !v)}>{show ? 'ซ่อน' : 'แสดง'}</button>
+      {show && value && <CopyChip v={value} />}
+    </div>
+  )
+}
+
 export function WalletView() {
   return (
     <Shell title="เอกสาร & การจอง">
+      <p className="card mt-3 p-3 text-[13px]">กรอกรหัสจองจากใบยืนยันในเครื่องนี้เอง · ไม่เผยแพร่จากเว็บ ไม่รวมในไฟล์สำรองหรือส่งให้ AI · ไม่เข้ารหัส โปรดใช้เฉพาะอุปกรณ์ส่วนตัว</p>
       <Section title="ที่พัก">
         <div className="space-y-2.5">
           {STAYS.map((s) => (
@@ -84,7 +100,7 @@ export function WalletView() {
               <div className="mt-3 grid gap-1.5 text-[13px]">
                 <Row k="เช็กอิน" v={s.checkIn} />
                 <Row k="เช็กเอาต์" v={s.checkOut} />
-                <Row k="การจอง" v={<span className="flex flex-wrap items-center gap-1.5">{s.booking.split(' · ')[0]} <CopyChip v={s.booking.split(' · ')[1] ?? s.booking} /></span>} />
+                <Row k="การจอง" v={<span className="flex flex-wrap items-center gap-1.5">{s.booking} <PrivateBookingRef id={s.id} /></span>} />
                 <Row k="การจ่าย" v={<span className={s.paid ? 'text-emerald-700 dark:text-emerald-300' : 'font-bold text-amber-700 dark:text-amber-300'}>{s.payment}</span>} />
                 <Row k="จากสถานี" v={s.fromStation} />
                 <Row k="หมายเหตุ" v={s.notes} />
@@ -105,8 +121,9 @@ export function WalletView() {
             <div key={k} className="card mb-2.5 p-4">
               <div className="flex items-center justify-between">
                 <div className="font-extrabold">{k === 'out' ? 'ขาไป' : 'ขากลับ'} · {f.airline}</div>
-                <CopyChip v={f.ref.replace('PNR ', '')} />
+                <span />
               </div>
+              <div className="mt-2"><PrivateBookingRef id={k} /></div>
               {f.legs.map((l) => (
                 <div key={l.no} className="mt-3 flex items-center gap-3">
                   <div className="w-14 text-[12px] font-bold text-mute">{l.no}</div>
@@ -348,15 +365,16 @@ export function PlanBView({ id }: { id: string }) {
           <Row k="ค่าใช้จ่าย" v={p.cost} />
           <Row k="ผลกระทบ" v={p.impact} />
         </div>
-        <Section title="ลำดับ">
-          <div className="card px-4 py-2">
-            {p.steps.map(([t, s], i) => (
+        <Section title="ลำดับตามวัน (เวลาโดยประมาณ · ตรวจ SBB)">
+          {p.applies.map(n => <div key={n} className="card mb-2 px-4 py-2">
+            <div className="py-2 font-bold">วันที่ {n} · {DAYS[n - 1].dateTh}</div>
+            {planStepsForDay(p, n).map(([t, s], i) => (
               <div key={i} className="flex gap-3 py-2.5">
                 <div className="w-14 shrink-0 text-[13.5px] font-extrabold tabular-nums">{t}</div>
                 <div className="text-[14px]">{s}</div>
               </div>
             ))}
-          </div>
+          </div>)}
         </Section>
         <Section title="ใช้กับวันไหน">
           <div className="space-y-2">

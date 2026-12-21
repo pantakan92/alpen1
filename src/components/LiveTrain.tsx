@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { TrainFront, RefreshCw, Loader2, AlertTriangle, WifiOff } from 'lucide-react'
 import { fetchConnections, findPlanned, zDateTime, REASON_TH, type LiveResult, type LiveConn } from '../lib/sbb'
 import { fmtClock } from '../lib/time'
+import { useStore } from '../lib/store'
 import { nowMs } from '../lib/clock'
 import { cx } from './ui'
 
@@ -22,6 +23,8 @@ interface Props {
 
 /** Small live-departure panel. Never blocks the planned timetable: on any failure it says so and stays quiet. */
 export default function LiveTrain({ from, to, planned, mode = 'status', auto = false, className, onPick, pickLabel = 'ขึ้นรอบนี้' }: Props) {
+  const simulated = useStore((s) => s.sim.on)
+  const future = planned - Date.now() > 90 * 60000 || simulated
   const [res, setRes] = useState<LiveResult | null>(null)
   const [busy, setBusy] = useState(false)
   const [asked, setAsked] = useState(auto)
@@ -81,13 +84,13 @@ export default function LiveTrain({ from, to, planned, mode = 'status', auto = f
     )
   }
 
-  const stamp = <span className="text-[10.5px] opacity-60">SBB สด · อัปเดต {fmtClock(res.at)}</span>
+  const stamp = <span className="text-[10.5px] opacity-60">{future ? "ตารางล่วงหน้า · ไม่ใช่สถานะสด" : "transport.opendata.ch · ตรวจป้าย SBB"} · ดึงข้อมูล {fmtClock(res.at)}</span>
 
   if (mode === 'next') {
     const list = res.list.filter((c) => c.dep >= nowMs() - 60000).slice(0, 3)
     return (
       <div className={cx(wrap, 'bg-white/70 dark:bg-white/5')}>
-        <div className="flex items-center gap-2 font-bold"><TrainFront size={14} /> รอบถัดไปจริง {from} → {to}{refresh}</div>
+        <div className="flex items-center gap-2 font-bold"><TrainFront size={14} /> รอบถัดไปจากตาราง {from} → {to}{refresh}</div>
         {list.length === 0 ? (
           <div className="mt-1 text-mute dark:text-white/55">ไม่พบรอบในช่วงนี้ · ลองเปิด SBB</div>
         ) : (
@@ -128,7 +131,7 @@ export default function LiveTrain({ from, to, planned, mode = 'status', auto = f
       <div className="flex items-center gap-2">
         <TrainFront size={14} className="shrink-0" />
         <span className="font-bold">
-          {hit.delay == null ? 'ตามตาราง' : late ? `ช้า +${hit.delay} นาที · ออก ${hit.expHM}` : 'ตรงเวลา'}
+          {future ? 'กำหนดตามตาราง' : hit.delay == null ? 'ตามตาราง · ไม่มีข้อมูลล่าช้า' : late ? `ช้า +${hit.delay} นาที · ออก ${hit.expHM}` : 'ตรงเวลา'}
           {hit.platform ? ` · ชานชาลา ${hit.platform}` : ''}
         </span>
         {refresh}

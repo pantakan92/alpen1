@@ -110,6 +110,38 @@ export const PLAN_B: PlanB[] = [
   },
 ]
 
+/** Approximate activity times, not confirmed public transport departures. */
+export function planStepsForDay(plan: PlanB, n: number): PlanB['steps'] {
+  if (!plan.applies.includes(n)) return []
+  if (plan.id === 'B5') return n === 5 ? [
+    ['09:30', 'พักผ่อนที่ Interlaken · เดิน Höhematte และ Unterseen ตามแรง'],
+    ['12:00', 'กลางวันและคาเฟ่'],
+    ['15:00', 'พักที่โรงแรม หรือเดินเมืองต่อ'],
+  ] : [
+    ['09:00', 'เช็กเอาต์ Happy Inn · ฝากกระเป๋าที่ Interlaken Ost หากจะเที่ยวต่อ'],
+    ['10:00', 'เดินเมืองหรือ Lauterbrunnen แบบสั้น ๆ หากมีแรง'],
+    ['12:00', 'รับกระเป๋าที่ Ost · เช็ก SBB และเดินทางไป Luzern'],
+    ['15:00', 'เช็กอิน ibis budget Hotel Luzern City · พักผ่อน'],
+  ]
+  const steps = plan.steps.map(([t, v]): [string, string] => [t, v])
+  if (plan.id === 'B1' && n === 4) {
+    steps[0] = ['08:00', 'เช็กเอาต์ Bern → Spiez · ฝากกระเป๋าก่อนต่อรถไป Thun']
+    steps[1] = ['10:00', 'เมืองเก่า Thun · Obere Hauptgasse']
+    steps[steps.length - 1] = ['15:00', 'รับกระเป๋าที่ Spiez → Interlaken West · เช็กอิน Happy Inn']
+  }
+  if ((plan.id === 'B1' || plan.id === 'B2') && n === 6) {
+    steps.unshift(['08:00', 'เช็กเอาต์ Happy Inn · ฝากกระเป๋าที่ Interlaken Ost'])
+    steps[steps.length - 1] = ['15:00', 'กลับ Interlaken Ost · รับกระเป๋าและเช็ก SBB ไป Luzern']
+    steps.push(['18:30', 'เช็กอิน ibis budget Hotel Luzern City'])
+  }
+  if (plan.id === 'B3' && n === 1) steps.unshift(['08:00', 'ถึง ZRH · ผ่าน ตม. รับกระเป๋า เดินทางไป Bern · ฝากกระเป๋าก่อนเที่ยว'])
+  if (plan.id === 'B3' && n === 1) steps[1] = ['11:30', steps[1][1]]
+  if (plan.id === 'B3' && n === 4) steps.unshift(['08:30', 'เช็กเอาต์ Bern · ฝากกระเป๋าก่อนเที่ยว'])
+  if (plan.id === 'B3') steps[steps.length - 1] = ['16:30', n === 4 ? 'รับกระเป๋า → Interlaken West · เช็กอิน Happy Inn' : 'กลับที่พัก Bern · รับกระเป๋าหากฝากไว้']
+  if (plan.id === 'B4') steps.unshift(['08:00', 'เช็กเอาต์ Bern → Spiez · ตรวจเวลาเดินทางใน SBB'])
+  return steps
+}
+
 export const SWAPS: { title: string; text: string }[] = [
   { title: '27 ↔ 28 (Zermatt ↔ Colmar)', text: 'สลับได้เมื่อยืนยันเปลี่ยนตั๋ว TER และนัดแท็กซี่ใหม่ได้แล้วเท่านั้น' },
   { title: '29 · 30 · 31', text: 'สลับกันได้ แต่ยึดจุดรับ-ฝากกระเป๋า (Spiez 29 / Ost 31) ไว้เหมือนเดิม' },

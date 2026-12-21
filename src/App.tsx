@@ -165,7 +165,7 @@ function useDepartureAlerts() {
   const notify = useStore((s) => s.settings.notify)
   const fired = useRef<Set<string>>(new Set(JSON.parse(sessionStorage.getItem('alpen:fired') || '[]') as string[]))
   useEffect(() => {
-    if (!notify || !('Notification' in window) || Notification.permission !== 'granted') return
+    if (getState().sim.on || !notify || !('Notification' in window) || Notification.permission !== 'granted') return
     const st = tripStatus(now)
     if (!st.day) return
     const v = todayView(st.day, now, getState())

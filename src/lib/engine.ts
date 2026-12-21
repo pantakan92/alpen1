@@ -1,5 +1,5 @@
 import { DAYS, dayByDate, type Day, type TripEvent } from '../data'
-import { PLAN_B } from '../data/planb'
+import { PLAN_B, planStepsForDay } from '../data/planb'
 import type { State } from './store'
 import { addDays, daysBetween, toMin, zEpoch, zParts } from './time'
 import { applyAdjust, type Shifted } from './replan'
@@ -43,12 +43,12 @@ function nextDayFlag(hhmm: string) {
 export function planBEvents(day: Day, planId: string): TimedEvent[] {
   const plan = PLAN_B.find((p) => p.id === planId)
   if (!plan) return []
-  const timed = plan.steps.filter(([t]) => /^\d{1,2}:\d{2}$/.test(t))
+  const timed = planStepsForDay(plan, day.n).filter(([t]) => /^\d{1,2}:\d{2}$/.test(t))
   return timed.map(([t, txt], i) => {
     const s = zEpoch(day.date, t)
     const nt = timed[i + 1]?.[0]
     const e = nt ? zEpoch(day.date, nt) : s + 90 * 60000
-    return { id: `${day.n}-${planId}-${i}`, start: t, kind: 'visit', title: txt, detail: `แผน ${plan.id} · ${plan.title}`, s, e, idx: i, planB: true }
+    return { id: `${day.n}-${planId}-${i}`, start: t, kind: 'visit', title: txt, detail: `แผน ${plan.id} · ${plan.title} · เวลาโดยประมาณ`, s, e, idx: i, planB: true }
   })
 }
 
@@ -96,7 +96,7 @@ export interface TodayView {
   events: TimedEvent[]
   current?: TimedEvent
   next?: TimedEvent
-  /** a departure in its 0–15 min confirmation window */
+  /** most recent unconfirmed departure */
   confirm?: TimedEvent
   /** the next fixed thing the group must make */
   target?: { ev: TimedEvent; leaveAt: number; label: string }
@@ -105,8 +105,6 @@ export interface TodayView {
   finished: boolean
   notStarted: boolean
 }
-
-const CONFIRM_WINDOW = 15 * 60000
 
 export function todayView(day: Day, now: number, st: Pick<State, 'done' | 'board' | 'planB'> & Partial<Pick<State, 'adjust'>>): TodayView {
   const events = timedEvents(day, st)
@@ -121,11 +119,8 @@ export function todayView(day: Day, now: number, st: Pick<State, 'done' | 'board
       continue
     }
     if (ev.depart) {
-      if (now >= ev.s + CONFIRM_WINDOW && now >= ev.e) past.add(ev.id)
-      else if (now >= ev.s && now < ev.s + CONFIRM_WINDOW) confirm = confirm ?? ev
-      else if (now >= ev.s + CONFIRM_WINDOW) {
-        // auto-advance: assume boarded, travelling
-      }
+      if (now >= ev.s) confirm = ev
+      if (now >= ev.e) past.add(ev.id) // elapsed timetable, not a confirmed boarding
     } else if (now >= ev.e) past.add(ev.id)
   }
   const pending = events.filter((e) => !past.has(e.id))

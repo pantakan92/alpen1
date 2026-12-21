@@ -11,7 +11,7 @@ export const STAYS: Stay[] = [
     nights: '26–29 ธ.ค. · 3 คืน',
     checkIn: 'ส. 26 ธ.ค. หลัง 16:00 (smart lock)',
     checkOut: 'อ. 29 ธ.ค. ก่อน 11:00',
-    booking: 'Airbnb · HMHTCZMYJS',
+    booking: 'Airbnb',
     payment: 'จ่ายครบแล้ว',
     paid: true,
     fromStation: 'จากสถานี Bern เดินราว 5 นาที (~400 ม.) ออกฝั่งเมืองเก่าด้านเหนือ',
@@ -30,7 +30,7 @@ export const STAYS: Stay[] = [
     nights: '29–31 ธ.ค. · 2 คืน',
     checkIn: 'อ. 29 ธ.ค. 15:00–23:00',
     checkOut: 'พฤ. 31 ธ.ค. ภายใน 10:00',
-    booking: 'Booking.com · 6931956471',
+    booking: 'Booking.com',
     payment: 'ค้างจ่าย CHF 358 ทั้งห้อง · ไม่รับ Amex',
     paid: false,
     fromStation:
@@ -50,7 +50,7 @@ export const STAYS: Stay[] = [
     nights: '31 ธ.ค.–1 ม.ค. · 1 คืน',
     checkIn: 'พฤ. 31 ธ.ค. ตั้งแต่ 15:00 (ต้อนรับ 24 ชม.)',
     checkOut: 'ศ. 1 ม.ค. ภายใน 12:00',
-    booking: 'Booking.com · 5798360411',
+    booking: 'Booking.com',
     payment: 'จ่ายที่โรงแรม CHF 172.90 (รวมภาษีเมือง)',
     paid: false,
     fromStation: 'ทางใต้ของสถานี Luzern ~1 กม. เดิน 10–12 นาที (ลากกระเป๋า 15–20 นาที)',
@@ -67,7 +67,7 @@ export const stayById = (id: string) => STAYS.find((s) => s.id === id) ?? STAYS[
 export const FLIGHTS = {
   out: {
     airline: 'Singapore Airlines',
-    ref: 'EVZUA7',
+    ref: '',
     legs: [
       { no: 'SQ713', date: 'ศ. 25 ธ.ค.', dep: '20:00', from: 'BKK', arr: '23:30', to: 'SIN' },
       { no: 'SQ346', date: 'ส. 26 ธ.ค.', dep: '01:30', from: 'SIN', arr: '08:00', to: 'ZRH' },
@@ -76,10 +76,10 @@ export const FLIGHTS = {
   },
   back: {
     airline: 'Oman Air',
-    ref: 'PNR NKVKUT',
+    ref: '',
     legs: [
       { no: 'WY154', date: 'ศ. 1 ม.ค.', dep: '20:35', from: 'ZRH', arr: '05:50', to: 'MCT' },
-      { no: 'WY817', date: 'ส. 2 ม.ค.', dep: '22:00', from: 'MCT', arr: '06:45', to: 'BKK' },
+      { no: 'WY817', date: 'ส. 2 ม.ค. (ถึง อา. 3 ม.ค.)', dep: '22:00', from: 'MCT', arr: '06:45', to: 'BKK' },
     ],
     bags: 'โหลดได้ 20 กก./คน · ถือขึ้น 7 กก. · พักที่ Muscat 16 ชม. 10 นาที · กระเป๋าโหลดทะลุถึงกรุงเทพ',
   },

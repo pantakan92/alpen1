@@ -1,6 +1,6 @@
 import { DAYS, type Day } from '../data'
 import { stayById, FLIGHTS } from '../data/places'
-import { PLAN_B, WHAT_IF, MISSED } from '../data/planb'
+import { PLAN_B, WHAT_IF, planStepsForDay } from '../data/planb'
 import { EMERGENCY, PASS, PHRASES, RATES, FOOD } from '../data/reference'
 import type { ChatMsg } from './store'
 import { todayView, tripStatus } from './engine'
@@ -33,10 +33,9 @@ export function offlineAnswer(qRaw: string, now: number): string {
     return 'อยู่กับที่ ห้ามเดินหา · นัดเจอหน้าเคาน์เตอร์ขายตั๋วของสถานีที่เพิ่งลง · ถ้าอยู่คนละขบวน ลงสถานีถัดไปแล้วรอที่เคาน์เตอร์ · คุณแม่ใช้ Family Card ในหน้า SOS'
   }
   if (has(q, 'ตกรถ', 'พลาดรถ', 'missed', 'ไม่ทันรถ')) {
-    const rows = MISSED.filter((m) => m.day === target.n)
-    return rows.length
-      ? `วันที่ ${target.n} ถ้าพลาด:\n${rows.map((r) => `• ${r.dep} ${r.label} → ${r.next}`).join('\n')}`
-      : `วันที่ ${target.n} รถส่วนใหญ่มีทุก 30–60 นาที เปิด SBB ค้นจากตำแหน่งปัจจุบัน แล้วตัดจุดที่ไม่บังคับออก`
+    const events = todayView(target, now, s).events.filter(e => e.depart)
+    const recent = target.n === day.n ? events.filter(e => e.s <= now && e.s >= now - 3 * 3600000 && s.board[e.id] !== 'boarded') : []
+    return (recent.length ? 'ขบวนตามแผนที่อาจพลาด (ยังไม่ยืนยัน):\n' + recent.map(e => '• ' + e.start + ' ' + e.title).join('\n') + '\n' : '') + 'เปิด SBB ค้นรอบถัดไปจากสถานีที่อยู่จริง และตรวจว่าตั๋วเดิมใช้ได้หรือไม่ ก่อนตัดจุดเที่ยวที่ไม่บังคับออก'
   }
   if (has(q, 'ที่พัก', 'โรงแรม', 'hotel', 'นอน', 'เช็กอิน', 'check')) {
     const stay = stayById(target.stayId)
@@ -86,7 +85,7 @@ export function offlineAnswer(qRaw: string, now: number): string {
   }
   if (has(q, 'บิน', 'flight', 'เครื่อง', 'สนามบิน', 'airport')) {
     const o = FLIGHTS.out, b = FLIGHTS.back
-    return `ขาไป: ${o.legs.map((l) => `${l.no} ${l.date} ${l.dep} ${l.from}→${l.to} ${l.arr}`).join(' · ')} (${o.ref})\nขากลับ: ${b.legs.map((l) => `${l.no} ${l.date} ${l.dep} ${l.from}→${l.to} ${l.arr}`).join(' · ')} (${b.ref})\nวันที่ 1 ม.ค. ถึงสนามบินก่อน 16:30 · อย่างช้า 17:35`
+    return `ขาไป: ${o.legs.map((l) => `${l.no} ${l.date} ${l.dep} ${l.from}→${l.to} ${l.arr}`).join(' · ')}\nขากลับ: ${b.legs.map((l) => `${l.no} ${l.date} ${l.dep} ${l.from}→${l.to} ${l.arr}`).join(' · ')}\nวันที่ 1 ม.ค. ถึงสนามบินก่อน 16:30 · อย่างช้า 17:35`
   }
   if (has(q, 'พูด', 'ภาษา', 'ขอบคุณ', 'สวัสดี', 'say')) {
     return PHRASES.map((p) => `${p.th}: ${p.de} (${p.deSay}) / ${p.fr} (${p.frSay})`).join('\n')
@@ -169,7 +168,7 @@ function tripContext(): string {
     const stay = stayById(d.stayId)
     return `Day ${d.n} ${d.date} ${d.title}. Stay: ${stay.name}, ${stay.address}. Bags: ${d.bags}. Extra cost: ${d.extra}. Events: ${ev}. If slow: ${d.ifBroken.slow} If tired: ${d.ifBroken.tired} If weather bad: ${d.ifBroken.weather} Restaurants: ${d.restaurants.map((r) => `${r.name} ${r.price} ${r.hours}`).join('; ')}. Mom: ${d.mom.walking}; wait at ${d.mom.wait}.${d.seats.length ? ` Seats: ${d.seats.map((x) => `${x.leg}: ${x.side}`).join('; ')}.` : ''}`
   }).join('\n')
-  const plans = PLAN_B.map((p) => `${p.id} ${p.title} (${p.when}; days ${p.days}): ${p.steps.map((x) => x.join(' ')).join('; ')}`).join('\n')
+  const plans = PLAN_B.map((p) => `${p.id} ${p.title} (${p.when}; days ${p.days}): ${p.applies.map(n => 'day ' + n + ' (estimated): ' + planStepsForDay(p, n).map(x => x.join(' ')).join('; ')).join(' | ')}`).join('\n')
   return `Group: 3 Thai travellers (son who leads, his partner, his mother).\n\nITINERARY\n${days}\n\nPLAN B\n${plans}\n\nPASS: free ${PASS.free.join(', ')}; 50% off ${PASS.half.join(', ')}; 25% off ${PASS.quarter.join(', ')}; not covered ${PASS.none.join(', ')}.\nEMERGENCY: ${EMERGENCY.map((e) => `${e.n} ${e.label} ${e.where}`).join('; ')}.`
 }
 

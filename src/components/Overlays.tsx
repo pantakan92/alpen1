@@ -6,11 +6,11 @@ import {
 import { DAYS, dayByN, type Day } from '../data'
 import { WEBCAMS, stayById } from '../data/places'
 import { EMERGENCY, EMBASSIES, MEDICAL_PHRASES, FAMILY_CARD } from '../data/reference'
-import { PLAN_B, MISSED, SKY_RULES, WHAT_IF, OFF_PLAN, type OffPlanId } from '../data/planb'
+import { PLAN_B, SKY_RULES, WHAT_IF, OFF_PLAN, type OffPlanId } from '../data/planb'
 import { useOverlay, close, open, toast, confirmAsk } from '../lib/bus'
 import { useStore, setState, setPlanB, addAdjust, markBoard, getState, type ChatMsg } from '../lib/store'
 import { nowMs, useNow, startSim, stopSim, shiftSim } from '../lib/clock'
-import { tripStatus, todayView, baseEvents } from '../lib/engine'
+import { tripStatus, todayView, timedEvents } from '../lib/engine'
 import { offlineAnswer, askClaude, askOpenRouter, aiError } from '../lib/ask'
 import { gWalk, gTransitHere, SBB, tel, METEO } from '../lib/links'
 import { speak, canSpeak, stopSpeak } from '../lib/speech'
@@ -322,9 +322,10 @@ function SlowReplan({ day, now }: { day: Day; now: number }) {
 /** Pick the departure that was missed: Today then shows live alternatives and re-plans. */
 function MarkMissed({ day, now }: { day: Day; now: number }) {
   if (tripStatus(now).day?.n !== day.n) return null
-  const board = getState().board
-  const list = baseEvents(day).filter((e) => e.depart && e.s <= now + 15 * 60000 && e.s >= now - 3 * 3600000 && board[e.id] !== 'missed').slice(-3)
-  if (!list.length) return null
+  const state = getState()
+  const candidates = timedEvents(day, state).filter((e) => e.depart && e.s <= now && e.s >= now - 3 * 3600000 && !state.board[e.id] && !state.done[e.id]).reverse()
+  const list = candidates.slice(0, 3)
+  if (!list.length) return <Advice title="ยังไม่มีขบวนที่พลาด">ถ้าคาดว่าจะไม่ทันขบวนถัดไป ให้ค้นรอบอื่นก่อน และกดพลาดรถเมื่อถึงเวลาออกจริง</Advice>
   return (
     <div className="card p-4">
       <div className="text-[12px] font-bold uppercase tracking-[0.12em] text-gold">พลาดขบวนไหน?</div>
@@ -335,7 +336,7 @@ function MarkMissed({ day, now }: { day: Day; now: number }) {
           </button>
         ))}
       </div>
-      <div className="mt-2 text-[12px] text-mute dark:text-white/55">หน้า Today จะแสดงรอบถัดไปจริง และปรับแผนที่เหลือให้</div>
+      <div className="mt-2 text-[12px] text-mute dark:text-white/55">เลือกเฉพาะขบวนที่พลาดจริง · หน้า Today จะแสดงทางเลือกจากตารางที่ค้นได้</div>
     </div>
   )
 }
@@ -353,8 +354,7 @@ function OffPlanResult({ day, reason, now }: { day: Day; reason: OffPlanId; now:
   const planB = useStore((s) => s.planB)
   const stay = stayById(day.stayId)
   const plans = PLAN_B.filter((p) => p.applies.includes(day.n))
-  const missed = MISSED.filter((m) => m.day === day.n)
-  const upcomingMissed = missed.filter((m) => zEpoch(day.date, m.dep) > now - 3 * 3600000)
+  const nextDeparture = timedEvents(day, getState()).find((e) => e.depart && e.s > now)
   const weatherish = reason === 'sky' || reason === 'rain' || reason === 'closed'
   return (
     <div className="space-y-3">
@@ -367,11 +367,9 @@ function OffPlanResult({ day, reason, now }: { day: Day; reason: OffPlanId; now:
       )}
       {reason === 'missed' && (
         <>
-          {(upcomingMissed.length ? upcomingMissed : missed).map((m) => (
-            <Advice key={m.dep} title={`พลาด ${m.dep} ${m.label}`}>{m.next}</Advice>
-          ))}
+          {nextDeparture && <Advice title="ขบวนถัดไปตามแผน">{nextDeparture.start} {nextDeparture.title} · ยังไม่ถือว่าพลาด</Advice>}
           <MarkMissed day={day} now={now} />
-          {!missed.length && <Advice title="พลาดรถ">เปิด SBB ค้นรอบถัดไปจากตำแหน่งปัจจุบัน รถส่วนใหญ่มีทุก 30–60 นาที พาสใช้ได้ทุกขบวน</Advice>}
+
           <Ext href={SBB} className="btn btn-primary w-full"><TrainFront size={17} /> เปิด SBB หารอบใหม่</Ext>
         </>
       )}
@@ -621,7 +619,7 @@ function Sim() {
         <button className="btn btn-primary mt-3 w-full" onClick={() => { if (!date || !time) return; startSim(zEpoch(date, time)); close(); go('today') }}>เริ่มจำลอง</button>
       </div>
       {sim.on && <button className="btn btn-red w-full" onClick={() => { stopSim(); close(); toast('กลับสู่เวลาจริงแล้ว') }}>ปิดโหมดจำลอง · กลับเวลาจริง</button>}
-      <p className="text-center text-[11.5px] text-mute dark:text-white/45">ระหว่างจำลอง การกด "ขึ้นรถแล้ว/เสร็จแล้ว" จะถูกบันทึก ล้างได้ในหน้าตั้งค่า</p>
+      <p className="text-center text-[11.5px] text-mute dark:text-white/45">ข้อมูลที่เปลี่ยนระหว่างจำลองอยู่ในหน่วยความจำเท่านั้น · ออกโหมดจำลองแล้วจะกลับสู่ข้อมูลจริง</p>
     </div>
   )
 }
