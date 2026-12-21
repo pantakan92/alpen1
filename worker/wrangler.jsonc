@@ -1,8 +1,23 @@
 {
-  "name":"alpen1",
-  "main":"index.mjs",
-  "compatibility_date":"2026-01-01",
-  "workers_dev":true,
-  "durable_objects":{"bindings":[{"name":"QUOTA","class_name":"Quota"}]},
-  "migrations":[{"tag":"v1","new_sqlite_classes":["Quota"]}]
+  "name": "alpen1",
+  "main": "index.mjs",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "QUOTA",
+        "class_name": "Quota"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "Quota"
+      ]
+    }
+  ],
+  "previews": {}
 }
