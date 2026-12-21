@@ -29,3 +29,8 @@ test('rolling limits apply per object',async()=>{
  times=Array(60).fill(Date.now()-120000)
  assert.equal((await quota.fetch()).status,429)
 })
+test('health reports configuration without returning secrets',async()=>{
+ const check=async e=>(await worker.fetch(new Request('https://example.org/health'),e)).json()
+ assert.deepEqual(await check(env),{service:'alpen-ai',version:1,ready:true})
+ assert.equal((await check({})).ready,false)
+})

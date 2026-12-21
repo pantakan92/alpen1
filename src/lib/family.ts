@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 // Set to the verified deployment origin after provisioning. Never accept URLs from backups.
-const endpoint = ''
+const endpoint = 'https://alpen1.pantakan92.workers.dev'
 let pass = ''
 const listeners = new Set<()=>void>()
 export function useFamily(){

@@ -18,6 +18,7 @@ export class Quota {
 export default {
  async fetch(req,env){
   try {
+    if(req.method==='GET' && new URL(req.url).pathname==='/health')return reply(200,{service:'alpen-ai',version:1,ready:Boolean(env.QUOTA && env.OPENROUTER_API_KEY && [env.FAMILY_PASS_1,env.FAMILY_PASS_2,env.FAMILY_PASS_3].some(p=>typeof p==='string' && /^[a-zA-Z0-9_-]{24,128}$/.test(p)))})
     if(req.headers.get('Origin')!==origin)return reply(403)
     const path=new URL(req.url).pathname
     if(!['/ask','/login'].includes(path))return reply(404)
