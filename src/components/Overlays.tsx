@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Phone, Siren, Building2, Home, Navigation, Heart, Volume2, ChevronRight, Send, Loader2, Sparkles, Trash2, Cloud, TrainFront, Clock, Snowflake,
+  Phone, Siren, Building2, Home, Navigation, MapPinned, Heart, Volume2, ChevronRight, Send, Loader2, Sparkles, Trash2, Cloud, TrainFront, Clock, Snowflake,
   BatteryLow, Ban, CloudRain, ExternalLink, Video, FlaskConical, Play, Square, Maximize2, ArrowLeft, StopCircle, type LucideIcon,
 } from 'lucide-react'
 import { DAYS, dayByN, type Day } from '../data'
@@ -16,6 +16,7 @@ import { gWalk, gTransitHere, SBB, tel, METEO } from '../lib/links'
 import { speak, canSpeak, stopSpeak } from '../lib/speech'
 import { zEpoch, fmtClock, zParts, thDate } from '../lib/time'
 import { go } from '../lib/router'
+import { gHome, shareMyLocation } from '../lib/share'
 import { Sheet, Ext, cx } from './ui'
 
 export default function Overlays() {
@@ -59,6 +60,16 @@ function SOS() {
           <span className="text-[14px] font-semibold text-white/90">ฉุกเฉินทุกอย่าง · สวิส + ฝรั่งเศส · โทรได้แม้ไม่มีซิม</span>
         </span>
       </Ext>
+      <div className="grid grid-cols-2 gap-2">
+        <button onClick={() => void shareMyLocation(stay)} className="flex items-center gap-2.5 rounded-2xl bg-forest p-3.5 text-left text-white active:scale-[0.98]">
+          <MapPinned size={22} className="shrink-0" />
+          <span><span className="block text-[14.5px] font-extrabold leading-tight">ส่งตำแหน่ง</span><span className="text-[11.5px] text-white/75">LINE / แชทครอบครัว</span></span>
+        </button>
+        <Ext href={gHome(stay)} className="flex items-center gap-2.5 rounded-2xl bg-gold p-3.5 text-left text-white active:scale-[0.98]">
+          <Home size={22} className="shrink-0" />
+          <span><span className="block text-[14.5px] font-extrabold leading-tight">พากลับที่พัก</span><span className="text-[11.5px] text-white/80">นำทางรถ + เดิน</span></span>
+        </Ext>
+      </div>
       <div className="grid grid-cols-3 gap-2">
         {EMERGENCY.filter((e) => !e.main).map((e) => (
           <Ext key={e.n + e.where} href={tel(e.n)} className="card flex flex-col items-center px-2 py-3 text-center">
@@ -80,7 +91,7 @@ function SOS() {
         <div className="mt-1 font-extrabold">{stay.name}</div>
         <div className="text-[13px] text-mute dark:text-white/55">{stay.address}</div>
         <div className="mt-3 grid grid-cols-3 gap-2">
-          <Ext href={gWalk(stay)} className="btn btn-primary h-11 px-2 text-[13px]"><Navigation size={15} /> นำทาง</Ext>
+          <Ext href={gHome(stay)} className="btn btn-primary h-11 px-2 text-[13px]"><Navigation size={15} /> นำทาง</Ext>
           <Ext href={tel(stay.phone)} className="btn btn-soft h-11 px-2 text-[13px]"><Phone size={15} /> โทร</Ext>
           <button className="btn btn-soft h-11 px-2 text-[13px]" onClick={() => open({ kind: 'show', title: 'พาไปที่นี่', text: `${stay.name}\n${stay.address}` })}><Maximize2 size={15} /> แสดง</button>
         </div>
@@ -167,7 +178,11 @@ function FamilyCard() {
             ))}
           </ol>
         </div>
-        <Ext href={tel('112')} className="btn btn-red mt-6 h-14 w-full text-[18px]"><Phone size={20} /> ฉุกเฉิน 112</Ext>
+        <div className="mt-6 grid grid-cols-2 gap-2">
+          <button onClick={() => void shareMyLocation(stay)} className="btn h-16 bg-forest text-[17px] text-white"><MapPinned size={22} /> ส่งตำแหน่ง</button>
+          <Ext href={gHome(stay)} className="btn h-16 bg-gold text-[17px] text-white"><Home size={22} /> กลับที่พัก</Ext>
+        </div>
+        <Ext href={tel('112')} className="btn btn-red mt-2 h-14 w-full text-[18px]"><Phone size={20} /> ฉุกเฉิน 112</Ext>
       </div>
     </div>
   )

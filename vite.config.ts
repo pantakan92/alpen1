@@ -2,12 +2,32 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import type { Plugin } from 'vite'
+import { DAYS } from './src/data'
+import { buildIcs } from './src/lib/ics'
+
+/** Emits /alpen-trip.ics (the base plan with alarms) so phones can add it to their calendar. */
+function tripCalendar(): Plugin {
+  return {
+    name: 'alpen-trip-calendar',
+    configureServer(server) {
+      server.middlewares.use('/alpen-trip.ics', (_req, res) => {
+        res.setHeader('Content-Type', 'text/calendar; charset=utf-8')
+        res.end(buildIcs(DAYS))
+      })
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'alpen-trip.ics', source: buildIcs(DAYS) })
+    },
+  }
+}
 
 export default defineConfig({
   base: './',
   plugins: [
     react(),
     tailwindcss(),
+    tripCalendar(),
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,
@@ -31,7 +51,7 @@ export default defineConfig({
       },
       workbox: {
         globIgnores: ['**/*cyrillic*', '**/*greek*', '**/*vietnamese*', '**/*.woff'],
-        globPatterns: ['**/*.{js,css,html,png,webp,woff2,svg}'],
+        globPatterns: ['**/*.{js,css,html,png,webp,woff2,svg,ics}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: 'index.html',
         runtimeCaching: [

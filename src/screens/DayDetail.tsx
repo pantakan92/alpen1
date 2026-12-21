@@ -15,6 +15,7 @@ import { open, toast } from '../lib/bus'
 import { WeatherCard } from '../components/Weather'
 import { PageHeader, Photo, Section, Segmented, Check, Ext, cx } from '../components/ui'
 import { Timeline } from './Today'
+import AltitudeCard from '../components/AltitudeCard'
 import { TiredDots } from './Journey'
 
 type Tab = 'plan' | 'walk' | 'eat' | 'photo' | 'prep'
@@ -131,7 +132,7 @@ function PlanTab({ day }: { day: Day }) {
       </Section>
 
       <Section title="ไทม์ไลน์" kicker={pbId ? `ใช้แผน ${pbId}` : 'Timeline'}>
-        <Timeline events={events} />
+        <Timeline events={events} live />
       </Section>
 
       {day.seats.length > 0 && (
@@ -341,6 +342,7 @@ function PrepTab({ day }: { day: Day }) {
   const night = NIGHT_CHECK[prevDate] ?? []
   return (
     <>
+      <AltitudeCard day={day} className="mt-4" />
       <Section title="คืนก่อนวันนี้" kicker="Night before">
         <div className="card px-4 py-1.5">
           {[...night, ...day.nightBefore.filter((x) => !night.includes(x))].map((t, i) => (

@@ -146,7 +146,7 @@ export const HOLIDAYS: { date: string; label: string; text: string; warn?: boole
   { date: '29', label: 'อ. · วันปกติ', text: 'ร้านเปิดราว 08:00–18:30' },
   { date: '30', label: 'พ. · วันปกติ', text: 'ร้านเปิดราว 08:00–18:30' },
   { date: '31', label: 'พฤ. · ส่งท้ายปี', text: 'ร้านปิดเร็ว ~16:00–17:00 ร้านอาหารต้องจอง', warn: true },
-  { date: '1', label: 'ศ. · ปีใหม่', text: 'เกือบทุกร้านปิด ใช้ร้านในสถาน Luzern / สนามบิน', warn: true },
+  { date: '1', label: 'ศ. · ปีใหม่', text: 'เกือบทุกร้านปิด ใช้ร้านในสถานี Luzern / สนามบิน', warn: true },
 ]
 
 export const PHRASES: { th: string; de: string; deSay: string; fr: string; frSay: string }[] = [

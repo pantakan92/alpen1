@@ -6,6 +6,7 @@ import { isStandalone } from '../lib/pwa'
 import { back } from '../lib/router'
 import { open, toast, confirmAsk } from '../lib/bus'
 import { PageHeader, Section, Segmented, Toggle } from '../components/ui'
+import CalendarCard from '../components/CalendarCard'
 
 export default function SettingsView() {
   const s = useStore((x) => x.settings)
@@ -77,6 +78,10 @@ export default function SettingsView() {
             <Line icon={BatteryLow} title="โหมดประหยัดแบต" sub="ไม่โหลดพยากรณ์สด ลดการรีเฟรช"><Toggle label="ประหยัดแบต" on={s.saver} onChange={(v) => setSetting('saver', v)} /></Line>
             <Line icon={Bell} title="แจ้งเตือนเวลาออกเดินทาง" sub="เตือนเมื่อใกล้ถึงเวลาต้องออก (ขณะเปิดแอป)"><Toggle label="แจ้งเตือน" on={s.notify} onChange={enableNotify} /></Line>
           </div>
+        </Section>
+
+        <Section title="ปฏิทินและการเตือน">
+          <CalendarCard />
         </Section>
 
         <Section title="การ์ดครอบครัว" kicker="Family card">

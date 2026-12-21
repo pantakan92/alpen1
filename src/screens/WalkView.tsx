@@ -12,10 +12,10 @@ import LeafMap, { type Pin } from '../components/LeafMap'
 
 type Mode = 'express' | 'classic' | 'explorer' | 'easy'
 const MODE_INFO: Record<Mode, { label: string; text: string; keep: Importance[] }> = {
-  express: { label: 'Express', text: 'เฉพาะจุดห้ามพลาด · เวลาน้อย', keep: ['must'] },
-  classic: { label: 'Classic', text: 'ตามแผนที่วางไว้', keep: ['must', 'should'] },
-  explorer: { label: 'Explorer', text: 'ทุกจุดรวมจุดเสริม', keep: ['must', 'should', 'optional'] },
-  easy: { label: 'Easy', text: 'สบายสำหรับคุณแม่ · จุดหลักและแวะพักบ่อย', keep: ['must'] },
+  express: { label: 'เร็ว', text: 'เฉพาะจุดห้ามพลาด · เวลาน้อย', keep: ['must'] },
+  classic: { label: 'ตามแผน', text: 'ตามแผนที่วางไว้', keep: ['must', 'should'] },
+  explorer: { label: 'เต็มที่', text: 'ทุกจุดรวมจุดเสริม', keep: ['must', 'should', 'optional'] },
+  easy: { label: 'สบาย', text: 'สบายสำหรับคุณแม่ · จุดหลักและแวะพักบ่อย', keep: ['must'] },
 }
 const IMP: Record<Importance, { t: string; c: string }> = {
   must: { t: 'ห้ามพลาด', c: 'bg-swiss/10 text-swiss' },
