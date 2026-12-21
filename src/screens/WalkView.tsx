@@ -1,13 +1,15 @@
-import { useMemo, useState } from 'react'
-import { Navigation, Check, Volume2, Square, Clock, Footprints, Flag, BookOpen, MapPin, Lightbulb, RotateCcw, Camera } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Navigation, Check, Volume2, Square, Clock, Footprints, Flag, BookOpen, MapPin, Lightbulb, RotateCcw, Camera, LocateFixed, Loader2 } from 'lucide-react'
 import { walkById, type Stop, type Importance } from '../data'
-import { useStore, toggleStop, setState } from '../lib/store'
+import { useStore, toggleStop, setState, setSetting } from '../lib/store'
+import { useGeo, freshFix, distance, walkMinutes, fmtDist, enableGps } from '../lib/geo'
+import { setFocusWalk } from '../components/ArrivalAgent'
 import { useTheme } from '../lib/theme'
 import { gWalk, gNear } from '../lib/links'
 import { back } from '../lib/router'
 import { toast } from '../lib/bus'
 import { canSpeak, speak, stopSpeak } from '../lib/speech'
-import { PageHeader, Segmented, Section, Ext, Empty, cx } from '../components/ui'
+import { PageHeader, Segmented, Section, Ext, Empty, Toggle, cx } from '../components/ui'
 import LeafMap, { type Pin } from '../components/LeafMap'
 
 type Mode = 'express' | 'classic' | 'explorer' | 'easy'
@@ -31,6 +33,13 @@ export default function WalkView({ id }: { id: string }) {
   const [mode, setMode] = useState<Mode>(energy === 'relax' ? 'easy' : energy === 'explorer' ? 'explorer' : 'classic')
   const [speaking, setSpeaking] = useState(false)
   const [focus, setFocus] = useState<{ lat: number; lng: number } | null>(null)
+  const gps = useStore((s) => s.settings.gps)
+
+  useEffect(() => {
+    if (!found) return
+    setFocusWalk(found.walk.id)
+    return () => setFocusWalk(null)
+  }, [found])
 
   const list = useMemo(() => {
     if (!found) return []
@@ -80,7 +89,7 @@ export default function WalkView({ id }: { id: string }) {
   return (
     <div className="pb-10">
       <PageHeader title={walk.title} sub={`วันที่ ${day.n} · ${walk.subtitle}`} onBack={() => back(`day/${day.n}`)} />
-      <LeafMap pins={pins} line={line} className="h-[38vh] min-h-[240px]" dark={dark} fitKey={`${walk.id}:${mode}`} focus={focus} attribution="topright" insetBottom={24} noticeClass="right-3 bottom-8" />
+      <WalkMap pins={pins} line={line} dark={dark} fitKey={`${walk.id}:${mode}`} focus={focus} gps={gps} />
       <div className="mx-auto max-w-xl px-4">
         <div className="-mt-6 relative z-10 card p-4">
           <Segmented<Mode> value={mode} onChange={setMode} size="sm" options={(Object.keys(MODE_INFO) as Mode[]).map((m) => ({ v: m, label: MODE_INFO[m].label }))} />
@@ -91,6 +100,7 @@ export default function WalkView({ id }: { id: string }) {
             <Mini icon={Footprints} k="เดิน" v={`${walkMin}′`} />
             <Mini icon={Clock} k="แวะ" v={`${stayMin}′`} />
           </div>
+          <GpsBar next={nextIdx >= 0 ? list[nextIdx].s : undefined} relaxed={mode === 'easy' || energy === 'relax'} />
           {mode === 'easy' && (
             <div className="mt-3 rounded-xl bg-glacier/70 px-3 py-2 text-[12.5px] dark:bg-white/5">คุณแม่: {day.mom.walking} · พักได้ที่ {day.mom.wait}</div>
           )}
@@ -171,6 +181,63 @@ export default function WalkView({ id }: { id: string }) {
         </Section>
         <p className="mt-5 px-2 text-center text-[11.5px] text-mute dark:text-white/40">เวลาเดินจากคู่มือ รวมเผื่อ {walk.totals.buffer} นาที · พิกัดบางจุดเป็นค่าประมาณ ใช้ปุ่มนำทางเพื่อความแม่นยำ</p>
       </div>
+    </div>
+  )
+}
+
+function WalkMap({ gps, ...p }: { pins: Pin[]; line: [number, number][]; dark: boolean; fitKey: string; focus: { lat: number; lng: number } | null; gps: boolean }) {
+  return gps ? <WalkMapMe {...p} /> : <LeafMap {...p} className="h-[38vh] min-h-[240px]" attribution="topright" insetBottom={24} noticeClass="right-3 bottom-8" />
+}
+
+function WalkMapMe(p: { pins: Pin[]; line: [number, number][]; dark: boolean; fitKey: string; focus: { lat: number; lng: number } | null }) {
+  const { fix } = useGeo()
+  const me = fix && Date.now() - fix.ts < 5 * 60_000 ? { lat: fix.lat, lng: fix.lng, acc: fix.acc } : null
+  return <LeafMap {...p} me={me} className="h-[38vh] min-h-[240px]" attribution="topright" insetBottom={24} noticeClass="right-3 bottom-8" />
+}
+
+/** Location: automatic check-in at stops, distance to the next one, narration on arrival. */
+function GpsBar({ next, relaxed }: { next?: Stop; relaxed: boolean }) {
+  const gps = useStore((s) => s.settings.gps)
+  const voice = useStore((s) => s.settings.voice)
+  const [busy, setBusy] = useState(false)
+  if (!gps) {
+    return (
+      <button
+        className="mt-3 flex w-full items-center gap-3 rounded-xl bg-sky-50 px-3 py-2.5 text-left text-[12.5px] text-sky-900 dark:bg-sky-400/10 dark:text-sky-200"
+        onClick={async () => {
+          setBusy(true)
+          const ok = await enableGps((v) => setSetting('gps', v))
+          setBusy(false)
+          toast(ok ? 'เปิดตำแหน่งแล้ว · ถึงจุดไหนจะเช็กอินให้เอง' : 'ใช้ตำแหน่งไม่ได้ · อนุญาตตำแหน่งในการตั้งค่าเบราว์เซอร์')
+        }}
+      >
+        {busy ? <Loader2 size={18} className="shrink-0 animate-spin" /> : <LocateFixed size={18} className="shrink-0" />}
+        <span><b>ใช้ตำแหน่งของฉัน</b> · บอกระยะถึงจุดถัดไป และเช็กอินให้อัตโนมัติเมื่อถึงจุด</span>
+      </button>
+    )
+  }
+  return <GpsLive next={next} relaxed={relaxed} voice={voice} />
+}
+
+function GpsLive({ next, relaxed, voice }: { next?: Stop; relaxed: boolean; voice: boolean }) {
+  const { fix, error } = useGeo()
+  const ok = freshFix(fix)
+  const m = ok && next ? distance(fix, next) : null
+  return (
+    <div className="mt-3 rounded-xl bg-sky-50 px-3 py-2.5 text-[12.5px] text-sky-900 dark:bg-sky-400/10 dark:text-sky-200">
+      <div className="flex items-center gap-2">
+        <span className="relative flex h-2.5 w-2.5 shrink-0"><span className={cx('absolute inline-flex h-full w-full rounded-full bg-sky-500 opacity-60', ok && 'animate-ping')} /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-sky-500" /></span>
+        <span className="min-w-0 flex-1">
+          {error === 'denied' ? 'ไม่ได้รับอนุญาตใช้ตำแหน่ง · เปิดในการตั้งค่าเบราว์เซอร์' : error === 'unsupported' ? 'เครื่องนี้ไม่รองรับตำแหน่ง' : !ok ? 'กำลังหาตำแหน่ง…' : m == null ? 'ครบทุกจุดแล้ว' : m > 5000 ? 'ยังไม่อยู่ในพื้นที่ทัวร์นี้' : (
+            <><b>จุดถัดไป {next!.name}</b> · ห่าง ~{fmtDist(m)} · เดิน ~{walkMinutes(m, relaxed)} นาที</>
+          )}
+        </span>
+      </div>
+      <label className="mt-2 flex items-center gap-2 border-t border-sky-900/10 pt-2 dark:border-white/10">
+        <Volume2 size={15} className="shrink-0" />
+        <span className="flex-1">อ่านเรื่องเล่าให้ฟังเมื่อถึงจุด</span>
+        <Toggle label="อ่านออกเสียงเมื่อถึงจุด" on={voice} onChange={(v) => { setSetting('voice', v); if (v && !speak('เปิดเสียงนำเที่ยวแล้ว')) toast('เครื่องนี้ไม่รองรับเสียงอ่าน') }} />
+      </label>
     </div>
   )
 }

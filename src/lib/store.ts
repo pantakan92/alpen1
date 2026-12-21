@@ -36,8 +36,17 @@ export interface ChatMsg {
   role: 'user' | 'assistant'
   text: string
   ts: number
-  src?: 'offline' | 'claude'
+  src?: 'offline' | 'claude' | 'openrouter'
+  /** the answer used live web search */
+  web?: boolean
 }
+
+export type AiProvider = 'claude' | 'openrouter'
+
+/** A correction to today's plan, applied on top of the original timetable (see lib/replan). */
+export type Adjust =
+  | { from: string; at: number; mode: 'dep'; depAt: number }
+  | { from: string; at: number; mode: 'late' | 'extend'; delay: number }
 
 export interface State {
   v: 1
@@ -51,6 +60,16 @@ export interface State {
     sonPhone: string
     leader: string
     onboarded: boolean
+    /** use the phone's location for walk times and stop check-in */
+    gps: boolean
+    /** read the stop story aloud on automatic arrival */
+    voice: boolean
+    aiProvider: AiProvider
+    orKey: string
+    orModel: string
+    webSearch: boolean
+    /** send the current position to the AI provider with each question */
+    aiLocation: boolean
   }
   sim: { on: boolean; base: number; real: number }
   done: Record<string, number>
@@ -63,6 +82,8 @@ export interface State {
   luggage: LuggageItem[]
   chat: ChatMsg[]
   dismissed: Record<string, boolean>
+  /** per trip day: corrections when the group runs late or takes another train */
+  adjust: Record<string, Adjust[]>
 }
 
 const KEY = 'alpen:v1'
@@ -79,6 +100,13 @@ const initial: State = {
     sonPhone: '',
     leader: '',
     onboarded: false,
+    gps: false,
+    voice: false,
+    aiProvider: 'claude',
+    orKey: '',
+    orModel: 'openrouter/auto',
+    webSearch: false,
+    aiLocation: true,
   },
   sim: { on: false, base: 0, real: 0 },
   done: {},
@@ -91,6 +119,7 @@ const initial: State = {
   luggage: [],
   chat: [],
   dismissed: {},
+  adjust: {},
 }
 
 function load(): State {
@@ -192,15 +221,31 @@ export function dismiss(key: string) {
 }
 
 export function resetTripProgress() {
-  setState((s) => ({ ...s, done: {}, board: {}, stops: {}, dismissed: {} }))
+  setState((s) => ({ ...s, done: {}, board: {}, stops: {}, dismissed: {}, adjust: {} }))
+}
+
+/** Add a correction for a day. A newer one on the same event replaces the older. */
+export function addAdjust(day: number, a: Adjust) {
+  setState((s) => {
+    const list = (s.adjust[day] ?? []).filter((x) => x.from !== a.from)
+    return { ...s, adjust: { ...s.adjust, [day]: [...list, a] } }
+  })
+}
+
+export function clearAdjust(day: number) {
+  setState((s) => {
+    const a = { ...s.adjust }
+    delete a[day]
+    return { ...s, adjust: a }
+  })
 }
 
 export function exportData(): string {
-  return JSON.stringify({ ...state, settings: { ...state.settings, apiKey: '' } }, null, 2)
+  return JSON.stringify({ ...state, settings: { ...state.settings, apiKey: '', orKey: '' } }, null, 2)
 }
 
 export function importData(json: string) {
   const parsed = JSON.parse(json) as State
   if (parsed?.v !== 1) throw new Error('ไฟล์ไม่ใช่ข้อมูล ALPEN')
-  setState((s) => ({ ...initial, ...parsed, settings: { ...initial.settings, ...parsed.settings, apiKey: s.settings.apiKey } }))
+  setState((s) => ({ ...initial, ...parsed, settings: { ...initial.settings, ...parsed.settings, apiKey: s.settings.apiKey, orKey: s.settings.orKey } }))
 }

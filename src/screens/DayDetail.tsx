@@ -132,7 +132,7 @@ function PlanTab({ day }: { day: Day }) {
       </Section>
 
       <Section title="ไทม์ไลน์" kicker={pbId ? `ใช้แผน ${pbId}` : 'Timeline'}>
-        <Timeline events={events} live />
+        <Timeline day={day} events={events} live />
       </Section>
 
       {day.seats.length > 0 && (

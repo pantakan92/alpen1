@@ -151,3 +151,13 @@ export const REASON_TH: Record<Exclude<LiveResult, { ok: true }>['reason'], stri
   format: 'อ่านข้อมูลตารางรถไม่ได้ · ใช้เวลาตามแผน',
   network: 'เชื่อมต่อตารางรถสดไม่ได้ · ใช้เวลาตามแผน',
 }
+
+/** The most recent successful live lookup for a route, if any (for the assistant's context). */
+export function latestFor(from: string, to: string): Extract<LiveResult, { ok: true }> | null {
+  let best: Extract<LiveResult, { ok: true }> | null = null
+  for (const [k, r] of cache) {
+    if (!r.ok || !k.startsWith(`${from}|${to}|`)) continue
+    if (!best || r.at > best.at) best = r
+  }
+  return best && Date.now() - best.at < 30 * 60000 ? best : null
+}

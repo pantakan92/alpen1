@@ -8,6 +8,7 @@ import { tripStatus, todayView, urgency } from './lib/engine'
 import { getState, useStore, setSetting, type Energy } from './lib/store'
 import { fmtClock } from './lib/time'
 import Overlays from './components/Overlays'
+import ArrivalAgent from './components/ArrivalAgent'
 import { Segmented, cx } from './components/ui'
 import Today from './screens/Today'
 import Journey from './screens/Journey'
@@ -91,6 +92,7 @@ export default function App() {
       <FloatingActions hidden={!onboarded} />
       <TabBar active={active} />
       <Overlays />
+      <ArrivalAgent />
       <Toast />
       <ConfirmDialog />
       {!onboarded && <Welcome />}

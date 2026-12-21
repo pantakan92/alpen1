@@ -2,6 +2,7 @@ import { DAYS, dayByDate, type Day, type TripEvent } from '../data'
 import { PLAN_B } from '../data/planb'
 import type { State } from './store'
 import { addDays, daysBetween, toMin, zEpoch, zParts } from './time'
+import { applyAdjust, type Shifted } from './replan'
 
 export type Phase = 'pre' | 'trip' | 'post'
 
@@ -31,6 +32,8 @@ export interface TimedEvent extends TripEvent {
   e: number
   idx: number
   planB?: boolean
+  /** set when a correction moved or checked this event (see lib/replan) */
+  shift?: Shifted
 }
 
 function nextDayFlag(hhmm: string) {
@@ -49,12 +52,21 @@ export function planBEvents(day: Day, planId: string): TimedEvent[] {
   })
 }
 
-export function timedEvents(day: Day, st?: Pick<State, 'planB'>): TimedEvent[] {
+type PlanState = Pick<State, 'planB'> & Partial<Pick<State, 'adjust'>>
+
+/** The day's events with times, after plan B and any re-planning corrections. */
+export function timedEvents(day: Day, st?: PlanState): TimedEvent[] {
   const pb = st?.planB?.[day.n]
   if (pb) {
     const ev = planBEvents(day, pb)
     if (ev.length) return ev
   }
+  const base = baseEvents(day)
+  return st?.adjust?.[day.n]?.length ? applyAdjust(base, st.adjust[day.n]) : base
+}
+
+/** The day's events exactly as planned (no plan B, no corrections). */
+export function baseEvents(day: Day): TimedEvent[] {
   const list = day.events.map((ev, idx) => {
     const s = zEpoch(day.date, ev.start, nextDayFlag(ev.start) && idx > 0)
     return { ...ev, s, e: 0, idx }
@@ -96,7 +108,7 @@ export interface TodayView {
 
 const CONFIRM_WINDOW = 15 * 60000
 
-export function todayView(day: Day, now: number, st: Pick<State, 'done' | 'board' | 'planB'>): TodayView {
+export function todayView(day: Day, now: number, st: Pick<State, 'done' | 'board' | 'planB'> & Partial<Pick<State, 'adjust'>>): TodayView {
   const events = timedEvents(day, st)
   const past = new Set<string>()
   let confirm: TimedEvent | undefined

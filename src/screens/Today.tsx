@@ -2,14 +2,19 @@ import { useMemo, useState } from 'react'
 import {
   Navigation, Camera, Ticket, TrainFront, Home, Shuffle, CheckCircle2, AlertTriangle, ChevronRight, Sunrise, Sunset, Moon,
   Backpack, Clock, MapPin, Plane, CalendarClock, FlaskConical, Footprints, Heart, Sparkles, Info, CircleDot, Check, XCircle, MapPinned,
+  Armchair, RotateCcw, WandSparkles, LocateFixed, Scissors,
 } from 'lucide-react'
 import { DAYS, walkById, type Day } from '../data'
 import { stayById, FLIGHTS } from '../data/places'
 import { PLAN_B, MISSED } from '../data/planb'
 import { COUNTDOWN, DOCUMENTS, NIGHT_CHECK } from '../data/reference'
-import { useNow } from '../lib/clock'
-import { todayView, tripStatus, urgency, isMorning, type TimedEvent } from '../lib/engine'
-import { useStore, markBoard, markDone, toggleCheck, setPlanB, dismiss } from '../lib/store'
+import { useNow, nowMs } from '../lib/clock'
+import { todayView, tripStatus, urgency, isMorning, baseEvents, type TimedEvent } from '../lib/engine'
+import { useStore, markBoard, markDone, toggleCheck, setPlanB, dismiss, addAdjust, clearAdjust, setSetting } from '../lib/store'
+import { summarize, lateNow, headwayMin, HEADWAY_NOTE } from '../lib/replan'
+import { seatFor } from '../lib/seat'
+import { useGeoWhen, freshFix, distance, walkMinutes, fmtDist, placeCoord, enableGps } from '../lib/geo'
+import type { LiveConn } from '../lib/sbb'
 import { fmtClock, fmtDur, zEpoch, bkkClock, thDate, daysBetween } from '../lib/time'
 import { gWalk, gSearch, gTransit, gTransitHere, SBB } from '../lib/links'
 import { go } from '../lib/router'
@@ -229,7 +234,8 @@ function TripDay({ day, now }: { day: Day; now: number }) {
             <div key={id} className="relative z-10 mt-3 rounded-2xl border border-swiss/30 bg-red-50 p-4 dark:bg-red-500/10">
               <div className="flex items-center gap-2 font-extrabold text-swiss"><AlertTriangle size={18} /> พลาด {ev.start} {ev.title}</div>
               <p className="mt-1.5 text-[14px] leading-relaxed">{row?.next ?? ev.missed ?? 'เปิด SBB ค้นรอบถัดไปจากตำแหน่งปัจจุบัน แล้วตัดจุดที่ไม่บังคับออก'}</p>
-              {liveable(ev) && <LiveTrain from={ev.from!} to={ev.to!} planned={ev.s} mode="next" auto className="mt-2" />}
+              {liveable(ev) && <LiveTrain from={ev.from!} to={ev.to!} planned={ev.s} mode="next" auto className="mt-2" onPick={(c) => takeService(day, ev, c)} />}
+              <ReplanFallback day={day} ev={ev} />
               <div className="mt-3 flex gap-2">
                 <Ext href={ev.to ? gTransitHere(ev.to) : SBB} className="btn btn-red flex-1 text-[14px]"><TrainFront size={17} /> หารอบใหม่</Ext>
                 <button className="btn btn-soft text-[14px]" onClick={() => dismiss(`miss:${id}`)}>รับทราบ</button>
@@ -238,9 +244,11 @@ function TripDay({ day, now }: { day: Day; now: number }) {
           )
         })}
 
+        {!pb && <ReplanCard day={day} events={v.events} now={now} />}
+
         {morning && !pb && <Briefing day={day} />}
 
-        {v.confirm && <ConfirmCard ev={v.confirm} now={now} />}
+        {v.confirm && <ConfirmCard day={day} ev={v.confirm} now={now} />}
 
         {v.finished ? (
           <DayDone day={day} />
@@ -265,7 +273,7 @@ function TripDay({ day, now }: { day: Day; now: number }) {
         )}
 
         <Section title="ไทม์ไลน์วันนี้" action={<button onClick={() => go(`day/${day.n}`)} className="text-[13px] font-bold text-forest dark:text-emerald-300">รายละเอียด</button>}>
-          <Timeline events={v.events} past={v.past} current={v.current} now={now} live />
+          <Timeline day={day} events={v.events} past={v.past} current={v.current} now={now} live />
         </Section>
 
         <Section title="อากาศ">
@@ -405,7 +413,7 @@ function Stat({ icon: I, k, v }: { icon: typeof Clock; k: string; v: string }) {
   )
 }
 
-function ConfirmCard({ ev, now }: { ev: TimedEvent; now: number }) {
+function ConfirmCard({ day, ev, now }: { day: Day; ev: TimedEvent; now: number }) {
   const left = Math.max(0, 15 - Math.floor((now - ev.s) / 60000))
   return (
     <div className="relative z-10 mt-3 overflow-hidden rounded-[22px] bg-forest p-4 text-white shadow-[var(--shadow-float)]">
@@ -413,6 +421,7 @@ function ConfirmCard({ ev, now }: { ev: TimedEvent; now: number }) {
       <div className="mt-1 text-[20px] font-extrabold leading-tight">{ev.title}</div>
       <div className="mt-1 text-[13px] text-white/75">ขึ้นรถแล้วหรือยัง? (ถ้าไม่ตอบ แอปจะถือว่าขึ้นแล้วใน {left} นาที)</div>
       {liveable(ev) && <LiveTrain from={ev.from!} to={ev.to!} planned={ev.s} auto className="mt-2" />}
+      <SeatTip day={day} ev={ev} className="mt-2 bg-white/10 text-white" />
       <div className="mt-3 grid grid-cols-2 gap-2">
         <button className="btn bg-white text-forest" onClick={() => { markBoard(ev.id, 'boarded'); toast('เดินทางปลอดภัย!') }}><Check size={18} /> ขึ้นรถแล้ว</button>
         <button className="btn btn-red" onClick={() => markBoard(ev.id, 'missed')}><XCircle size={18} /> พลาดรถ</button>
@@ -435,7 +444,7 @@ function NowCard({ day, v, now }: { day: Day; v: ReturnType<typeof todayView>; n
         <div className="text-[12px] font-bold text-gold">ตอนนี้</div>
         <div className="mt-1 text-[22px] font-extrabold">{v.notStarted ? 'ยังไม่ถึงกิจกรรมแรก' : 'เวลาว่าง'}</div>
         {nx && <p className="mt-1 text-[14px] text-mute dark:text-white/60">ถัดไป {nx.start} · {nx.title} (อีก {fmtDur((nx.s - now) / 60000)})</p>}
-        {target && target.ev.s - now < 3 * 3600000 && <TargetBlock target={target} now={now} />}
+        {target && target.ev.s - now < 3 * 3600000 && <TargetBlock day={day} v={v} now={now} />}
       </div>
     )
   }
@@ -474,10 +483,11 @@ function NowCard({ day, v, now }: { day: Day; v: ReturnType<typeof todayView>; n
               <div className="h-full rounded-full bg-forest transition-all dark:bg-emerald-400" style={{ width: `${Math.min(100, Math.max(3, pct * 100))}%` }} />
             </div>
             <div className="mt-1.5 text-[13px]">ถึงในอีก <b>{fmtDur((ev.e - now) / 60000)}</b>{ev.seat ? ` · นั่งฝั่ง${ev.seat}` : ''}</div>
+            {ev.shift?.est && liveable(ev) && <LiveTrain from={ev.from!} to={ev.to!} planned={ev.s} mode="next" className="mt-2" onPick={(c) => takeService(day, ev, c)} pickLabel="ขึ้นคันนี้" />}
           </div>
         )}
 
-        {!travelling && !inConfirm && <TargetBlock target={target} now={now} />}
+        {!travelling && !inConfirm && <TargetBlock day={day} v={v} now={now} />}
 
         {ev.steps && ev.steps.length > 0 && (
           <div className="mt-4">
@@ -526,39 +536,233 @@ function NowCard({ day, v, now }: { day: Day; v: ReturnType<typeof todayView>; n
 }
 
 
-function TargetBlock({ target, now }: { target: ReturnType<typeof todayView>['target']; now: number }) {
+function TargetBlock({ day, v, now }: { day: Day; v: ReturnType<typeof todayView>; now: number }) {
+  const target = v.target
+  const gps = useStore((s) => s.settings.gps)
+  const relaxed = useStore((s) => s.settings.energy === 'relax')
+  const near = !!target && target.ev.s - now < 3 * 3600000
+  // where the group has to be: the departure's station, or for a meeting point the station of the departure after it
+  const placeName = target ? (target.ev.depart ? target.ev.from : v.events.find((e) => e.s >= target.ev.s && e.depart && e.from)?.from) : undefined
+  const place = placeCoord(placeName)
+  const { fix } = useGeoWhen(gps && near && !!place)
   if (!target) return null
-  const minLeft = (target.leaveAt - now) / 60000
+
+  let walk: { m: number; min: number; leave: number } | null = null
+  if (place && freshFix(fix)) {
+    const m = distance(fix, place)
+    if (m <= 3000) {
+      const min = m <= 60 ? 0 : walkMinutes(m, relaxed)
+      const buffer = target.ev.kind === 'meet' ? 0 : 5 * 60000
+      walk = { m, min, leave: target.ev.s - buffer - min * 60000 }
+    }
+  }
+  const geoFirst = !!walk && walk.leave < target.leaveAt
+  const leaveAt = geoFirst ? walk!.leave : target.leaveAt
+  const label = geoFirst ? 'ต้องออกเดินภายใน' : target.label
+  const minLeft = (leaveAt - now) / 60000
   const urg = urgency(minLeft)
   const U = URG_STYLE[urg]
+  const est = target.ev.shift?.est
   return (
     <>
-        {(
-          <div className={cx('mt-4 flex items-center gap-4 rounded-2xl p-3.5', U.soft)}>
-            <Ring pct={Math.min(1, Math.max(0, minLeft) / 60)} color={U.ring} size={66}>
-              <div className="text-center leading-none">
-                <div className="text-[19px] font-extrabold tabular-nums">{ringValue(minLeft)}</div>
-                <div className="mt-0.5 text-[9.5px] font-bold opacity-75">{Math.abs(minLeft) >= 60 ? 'ชม.' : 'นาที'}</div>
-              </div>
-            </Ring>
-            <div className="min-w-0 flex-1">
-              <div className="text-[12px] font-bold opacity-80">{U.label}</div>
-              <div className="text-[16px] font-extrabold leading-tight">{target.label} {fmtClock(target.leaveAt)}</div>
-              <div className="mt-0.5 truncate text-[12.5px] opacity-80">{target.ev.start} {target.ev.title}</div>
-            </div>
+      <div className={cx('mt-4 flex items-center gap-4 rounded-2xl p-3.5', U.soft)}>
+        <Ring pct={Math.min(1, Math.max(0, minLeft) / 60)} color={U.ring} size={66}>
+          <div className="text-center leading-none">
+            <div className="text-[19px] font-extrabold tabular-nums">{ringValue(minLeft)}</div>
+            <div className="mt-0.5 text-[9.5px] font-bold opacity-75">{Math.abs(minLeft) >= 60 ? 'ชม.' : 'นาที'}</div>
           </div>
-        )}
-        {liveable(target.ev) && target.ev.s - now < 3 * 3600000 && (
+        </Ring>
+        <div className="min-w-0 flex-1">
+          <div className="text-[12px] font-bold opacity-80">{U.label}</div>
+          <div className="text-[16px] font-extrabold leading-tight">{label} {fmtClock(leaveAt)}</div>
+          <div className="mt-0.5 truncate text-[12.5px] opacity-80">{est ? '~' : ''}{target.ev.start} {target.ev.title}</div>
+        </div>
+      </div>
+      {walk && (
+        <div className="mt-2 flex items-center gap-2 rounded-xl bg-sky-50 px-3 py-2 text-[12.5px] text-sky-900 dark:bg-sky-400/10 dark:text-sky-200">
+          <LocateFixed size={14} className="shrink-0" />
+          {walk.min === 0 ? (
+            <span>อยู่ที่ {placeName} แล้ว{target.ev.depart ? ' · ดูป้ายชานชาลาได้เลย' : ''}</span>
+          ) : (
+            <span>ห่าง {placeName} ~{fmtDist(walk.m)} · เดิน ~{walk.min} นาที (ตามจังหวะคุณแม่){geoFirst ? '' : ` · ออก ${fmtClock(walk.leave)} ก็ยังทัน แต่แนะนำตามแผน`}</span>
+          )}
+        </div>
+      )}
+      {!gps && place && near && minLeft < 90 && <GpsNudge />}
+      <SeatTip day={day} ev={target.ev} className="mt-2" />
+      {liveable(target.ev) && near && (
+        est ? (
+          <>
+            <div className="mt-2 text-[12px] text-mute dark:text-white/55">เวลานี้{HEADWAY_NOTE} · เลือกขบวนจริงด้านล่างเพื่อให้แอปคำนวณต่อ</div>
+            <LiveTrain key={`${target.ev.id}:next`} from={target.ev.from!} to={target.ev.to!} planned={target.ev.shift!.orig.s} mode="next" auto className="mt-1.5" onPick={(c) => takeService(day, target.ev, c)} />
+          </>
+        ) : (
           <LiveTrain key={target.ev.id} from={target.ev.from!} to={target.ev.to!} planned={target.ev.s} auto className="mt-2" />
-        )}
-        {urg === 'red' && (
-          <div className="mt-2 rounded-xl bg-swiss/10 px-3 py-2 text-[13px] text-swiss">
-            เลยเวลาออกแล้ว · {target.ev.missed ?? 'ตัดจุดที่ไม่บังคับ แล้วตรวจรอบถัดไปใน SBB'}
-            <button className="ml-1 font-bold underline" onClick={() => open({ kind: 'offplan' })}>ดูทางเลือก</button>
+        )
+      )}
+      {urg === 'red' && (
+        <div className="mt-2 rounded-xl bg-swiss/10 px-3 py-2.5 text-[13px] text-swiss">
+          <div>เลยเวลาออกแล้ว · {target.ev.missed ?? 'ตัดจุดที่ไม่บังคับ แล้วตรวจรอบถัดไปใน SBB'}</div>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button className="inline-flex h-9 items-center gap-1.5 rounded-full bg-swiss px-3.5 text-[13px] font-bold text-white" onClick={() => replanNow(day, v, now)}>
+              <WandSparkles size={15} /> ช้าอยู่? ให้แอปปรับแผนให้
+            </button>
+            <button className="h-9 px-1 font-bold underline" onClick={() => open({ kind: 'offplan' })}>ดูทางเลือก</button>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
+function GpsNudge() {
+  const [busy, setBusy] = useState(false)
+  return (
+    <button
+      className="mt-2 flex w-full items-center gap-2 rounded-xl bg-black/[0.035] px-3 py-2 text-left text-[12.5px] text-mute dark:bg-white/5 dark:text-white/60"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true)
+        const ok = await enableGps((x) => setSetting('gps', x))
+        setBusy(false)
+        toast(ok ? 'เปิดตำแหน่งแล้ว · คำนวณเวลาเดินจากจุดที่อยู่จริง' : 'ใช้ตำแหน่งไม่ได้ · อนุญาตตำแหน่งในการตั้งค่าเบราว์เซอร์')
+      }}
+    >
+      <LocateFixed size={14} className="shrink-0" /> ใช้ตำแหน่งจริงคำนวณเวลาเดินไปสถานี
+    </button>
+  )
+}
+
+export function SeatTip({ day, ev, className, compact }: { day: Day; ev: TimedEvent; className?: string; compact?: boolean }) {
+  const tip = seatFor(day, ev)
+  if (!tip) return null
+  if (compact) return <span className="inline-flex items-center gap-1 rounded-md bg-gold/15 px-1.5 text-[10.5px] font-bold text-[#8a6a2f] dark:text-gold"><Armchair size={11} /> นั่ง{tip.side}</span>
+  return (
+    <div className={cx('flex items-start gap-2 rounded-xl bg-gold/10 px-3 py-2 text-[12.5px] leading-snug', className)}>
+      <Armchair size={15} className="mt-0.5 shrink-0 text-gold" />
+      <span><b>ขึ้นแล้วนั่งฝั่ง{tip.side}</b> (มือ{tip.side}เมื่อหันหน้าไปทางที่รถวิ่ง){tip.text && tip.text !== `นั่ง${tip.side}` ? ` · ${tip.text}` : ''}</span>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ RE-PLANNING */
+
+/** The group takes a specific live service instead of the planned one. */
+function takeService(day: Day, ev: TimedEvent, c: LiveConn) {
+  addAdjust(day.n, { from: ev.id, at: nowMs(), mode: 'dep', depAt: c.dep })
+  markBoard(ev.id, null)
+  dismiss(`miss:${ev.id}`)
+  toast(`ปรับแผนแล้ว · ขึ้น ${c.depHM} · ดูแผนใหม่ด้านบน`)
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+/** "We are late": correct from the activity in progress, or from the departure we are heading to. */
+function replanNow(day: Day, v: ReturnType<typeof todayView>, now: number) {
+  const base = baseEvents(day)
+  const cur = v.current && !v.current.depart ? v.current : undefined
+  const ev = cur ?? v.target?.ev
+  if (!ev) return
+  const orig = base.find((e) => e.id === ev.id) ?? ev
+  addAdjust(day.n, { from: ev.id, at: nowMs(), mode: cur ? 'extend' : 'late', delay: lateNow(orig, now) })
+  toast('ปรับแผนแล้ว · ดูแผนใหม่ด้านบน')
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+/** Without live data: assume the next (or the one after) service. */
+function ReplanFallback({ day, ev }: { day: Day; ev: TimedEvent }) {
+  if (!ev.depart || ev.kind === 'taxi') return null
+  const h = headwayMin(ev.kind)
+  const pick = (n: number) => {
+    addAdjust(day.n, { from: ev.id, at: nowMs(), mode: 'late', delay: (n - 1) * h + 1 })
+    markBoard(ev.id, null)
+    dismiss(`miss:${ev.id}`)
+    toast('ปรับแผนแล้ว · เวลาเป็นค่าประมาณ เช็กกับป้ายในสถานี')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  return (
+    <div className="mt-2">
+      <div className="text-[12px] font-bold text-mute dark:text-white/55">ไม่มีเวลาสด? ให้แอปปรับแผนจากรอบโดยประมาณ</div>
+      <div className="mt-1.5 grid grid-cols-2 gap-2">
+        <button className="btn btn-soft h-10 text-[13px]" onClick={() => pick(1)}>รอบถัดไป ~{fmtClock(ev.s + h * 60000)}</button>
+        <button className="btn btn-soft h-10 text-[13px]" onClick={() => pick(2)}>รอบหลังจากนั้น ~{fmtClock(ev.s + 2 * h * 60000)}</button>
+      </div>
+    </div>
+  )
+}
+
+function ReplanCard({ day, events, now }: { day: Day; events: TimedEvent[]; now: number }) {
+  const adj = useStore((s) => s.adjust[day.n])
+  const sum = useMemo(() => summarize(events, adj), [events, adj])
+  if (!sum) return null
+  const touched = events.filter((e) => e.shift && (e.s !== e.shift.orig.s || e.e !== e.shift.orig.e || e.shift.catch))
+  const firstEst = touched.find((e) => e.shift?.est && liveable(e) && e.s > now - 10 * 60000)
+  return (
+    <div className="relative z-10 mt-3 overflow-hidden rounded-[22px] border border-gold/40 bg-white shadow-[var(--shadow-card)] dark:bg-night-2">
+      <div className="flex items-center gap-3 bg-gold/15 px-4 py-3">
+        <WandSparkles size={20} className="text-gold" />
+        <div className="min-w-0 flex-1">
+          <div className="font-extrabold">แผนใหม่วันนี้</div>
+          <div className="text-[12px] text-mute dark:text-white/55">ปรับเมื่อ {fmtClock(sum.since)} · เวลาเดิมขีดฆ่าไว้ให้เทียบ</div>
+        </div>
+      </div>
+      <div className="space-y-2.5 p-4">
+        {sum.critical && (
+          <div className="flex gap-2 rounded-xl bg-swiss/10 p-3 text-[13.5px] font-bold text-swiss">
+            <AlertTriangle size={17} className="mt-0.5 shrink-0" />
+            <span>เสี่ยงไม่ทันจุดสำคัญ (สนามบิน/เที่ยวบิน) · ข้ามทุกอย่างที่ไม่จำเป็นแล้วไปตรงเลย และเช็กรอบรถจริงใน SBB</span>
           </div>
         )}
-
-    </>
+        <ul className="space-y-2">
+          {touched.map((e) => {
+            const I = KIND_ICON[e.kind]
+            const moved = e.s !== e.shift!.orig.s
+            const c = e.shift!.catch
+            return (
+              <li key={e.id} className="flex items-start gap-2.5 text-[13.5px]">
+                <I size={16} className="mt-0.5 shrink-0 text-forest dark:text-emerald-300" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-baseline gap-x-1.5">
+                    {moved && <s className="text-[12px] text-mute dark:text-white/40">{e.shift!.orig.start}</s>}
+                    <b className="tabular-nums">{e.shift!.est ? '~' : ''}{e.start}</b>
+                    <span className="truncate">{e.title}</span>
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap gap-1.5 text-[11.5px] font-bold">
+                    {c === 'ok' && <span className="rounded-md bg-emerald-500/15 px-1.5 text-emerald-700 dark:text-emerald-300">{moved ? 'ขึ้นรอบนี้' : 'ทันรถเดิม'}</span>}
+                    {c === 'tight' && <span className="rounded-md bg-amber-400/20 px-1.5 text-amber-800 dark:text-amber-200">ทันแบบเฉียด · เผื่อเวลาน้อย</span>}
+                    {c === 'missed' && <span className="rounded-md bg-swiss/10 px-1.5 text-swiss">ไม่ทันรอบเดิม → รอบถัดไปโดยประมาณ</span>}
+                    {e.shift!.squeezed ? <span className="rounded-md bg-black/[0.05] px-1.5 text-mute dark:bg-white/10 dark:text-white/60">สั้นลง {e.shift!.squeezed} นาที</span> : null}
+                    {e.shift!.critical && <span className="rounded-md bg-swiss px-1.5 text-white">เสี่ยง</span>}
+                  </div>
+                  {e.shift!.cut && (
+                    <div className="mt-1 flex items-start gap-1.5 text-[12.5px] text-mute dark:text-white/60">
+                      <Scissors size={13} className="mt-0.5 shrink-0" /> แนะนำข้าม: {e.shift!.cut.join(' · ')}
+                    </div>
+                  )}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+        {sum.backOnPlan && (
+          <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-[13px] font-bold text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
+            <CheckCircle2 size={16} /> กลับมาตามแผนเดิมได้ตั้งแต่ {sum.backOnPlan.start} {sum.backOnPlan.title}
+          </div>
+        )}
+        {!sum.backOnPlan && sum.delay > 0 && !sum.critical && (
+          <div className="rounded-xl bg-amber-50 px-3 py-2 text-[13px] text-amber-900 dark:bg-amber-400/10 dark:text-amber-200">ช่วงที่เหลือของวันช้ากว่าเดิม ~{fmtDur(sum.delay)} · ถึงที่พักช้าลงตามนั้น</div>
+        )}
+        {firstEst && (
+          <div>
+            <div className="text-[12px] text-mute dark:text-white/55">~{firstEst.start} {HEADWAY_NOTE} · เลือกขบวนจริงเพื่อให้แผนแม่นขึ้น</div>
+            <LiveTrain key={`replan:${firstEst.id}`} from={firstEst.from!} to={firstEst.to!} planned={firstEst.shift!.orig.s} mode="next" className="mt-1.5" onPick={(c) => takeService(day, firstEst, c)} />
+          </div>
+        )}
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <button className="btn btn-soft h-10 text-[13px]" onClick={() => open({ kind: 'offplan' })}><Shuffle size={15} /> ช้าเพิ่ม / เปลี่ยน</button>
+          <button className="btn btn-ghost h-10 text-[13px]" onClick={() => { clearAdjust(day.n); toast('กลับไปใช้แผนเดิมแล้ว') }}><RotateCcw size={15} /> กลับไปแผนเดิม</button>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -621,7 +825,7 @@ function QuickActions({ day, v }: { day: Day; v: ReturnType<typeof todayView> })
   )
 }
 
-export function Timeline({ events, past, current, now, live }: { events: TimedEvent[]; past?: Set<string>; current?: TimedEvent; now?: number; live?: boolean }) {
+export function Timeline({ day, events, past, current, now, live }: { day?: Day; events: TimedEvent[]; past?: Set<string>; current?: TimedEvent; now?: number; live?: boolean }) {
   return (
     <div className="card px-4 py-2">
       {events.map((e, i) => {
@@ -641,9 +845,11 @@ export function Timeline({ events, past, current, now, live }: { events: TimedEv
             </span>
             <div className={cx('min-w-0 flex-1', isPast && 'opacity-55')}>
               <div className="flex items-baseline gap-2">
-                <span className="text-[14px] font-extrabold tabular-nums">{e.start}</span>
+                {e.shift && e.s !== e.shift.orig.s && <s className="text-[11.5px] text-mute dark:text-white/40">{e.shift.orig.start}</s>}
+                <span className={cx('text-[14px] font-extrabold tabular-nums', e.shift && e.s !== e.shift.orig.s && 'text-gold')}>{e.shift?.est ? '~' : ''}{e.start}</span>
                 {e.end && <span className="text-[12px] text-mute dark:text-white/45">–{e.end}</span>}
                 {e.leaveBy && <span className="rounded-md bg-swiss/10 px-1.5 text-[10.5px] font-bold text-swiss">ออก ≤ {e.leaveBy}</span>}
+                {day && !isPast && <SeatTip day={day} ev={e} compact />}
                 {isCur && <span className="ml-auto text-[11px] font-bold text-gold">ตอนนี้</span>}
                 {!isCur && !isPast && now && e.s > now && i > 0 && e.depart && <span className="ml-auto text-[11px] text-mute dark:text-white/45">อีก {fmtDur((e.s - now) / 60000)}</span>}
               </div>

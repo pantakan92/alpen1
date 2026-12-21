@@ -15,10 +15,13 @@ interface Props {
   /** load on mount and refresh while the departure is near */
   auto?: boolean
   className?: string
+  /** 'next' mode: offer a "take this one" button on each row */
+  onPick?: (c: LiveConn) => void
+  pickLabel?: string
 }
 
 /** Small live-departure panel. Never blocks the planned timetable: on any failure it says so and stays quiet. */
-export default function LiveTrain({ from, to, planned, mode = 'status', auto = false, className }: Props) {
+export default function LiveTrain({ from, to, planned, mode = 'status', auto = false, className, onPick, pickLabel = 'ขึ้นรอบนี้' }: Props) {
   const [res, setRes] = useState<LiveResult | null>(null)
   const [busy, setBusy] = useState(false)
   const [asked, setAsked] = useState(auto)
@@ -89,7 +92,7 @@ export default function LiveTrain({ from, to, planned, mode = 'status', auto = f
           <div className="mt-1 text-mute dark:text-white/55">ไม่พบรอบในช่วงนี้ · ลองเปิด SBB</div>
         ) : (
           <ul className="mt-1 space-y-1">
-            {list.map((c) => <NextRow key={c.dep} c={c} />)}
+            {list.map((c) => <NextRow key={c.dep} c={c} onPick={onPick} pickLabel={pickLabel} />)}
           </ul>
         )}
         <div className="mt-1">{stamp}</div>
@@ -140,10 +143,10 @@ export default function LiveTrain({ from, to, planned, mode = 'status', auto = f
   )
 }
 
-function NextRow({ c }: { c: LiveConn }) {
+function NextRow({ c, onPick, pickLabel }: { c: LiveConn; onPick?: (c: LiveConn) => void; pickLabel: string }) {
   const late = (c.delay ?? 0) > 0
   return (
-    <li className="flex items-baseline gap-2">
+    <li className="flex items-center gap-2">
       <span className="w-11 font-extrabold tabular-nums">{c.depHM}</span>
       {late && <span className="font-bold text-swiss">+{c.delay}</span>}
       <span className="min-w-0 flex-1 truncate">
@@ -152,6 +155,9 @@ function NextRow({ c }: { c: LiveConn }) {
         {c.line ? ` · ${c.line}` : ''}
         {c.changes ? ` · ต่อ ${c.changes}` : ''}
       </span>
+      {onPick && (
+        <button onClick={() => onPick(c)} className="shrink-0 rounded-full bg-forest px-2.5 py-1 text-[11.5px] font-bold text-white">{pickLabel}</button>
+      )}
     </li>
   )
 }

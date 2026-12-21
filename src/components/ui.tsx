@@ -133,7 +133,7 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
       onClick={() => onChange(!on)}
       className={cx('relative h-7 w-12 shrink-0 rounded-full transition-colors', on ? 'bg-forest' : 'bg-black/15 dark:bg-white/20')}
     >
-      <span className={cx('absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform', on ? 'translate-x-[22px]' : 'translate-x-0.5')} />
+      <span className={cx('absolute left-0 top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform', on ? 'translate-x-[22px]' : 'translate-x-0.5')} />
     </button>
   )
 }

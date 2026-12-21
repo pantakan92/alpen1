@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react'
-import { Download, Upload, RotateCcw, Bell, Moon, Type, BatteryLow, Bot, Phone, FlaskConical, Info, Share2, Eye, EyeOff, Smartphone } from 'lucide-react'
+import { Download, Upload, RotateCcw, Bell, Moon, Type, BatteryLow, Bot, Phone, FlaskConical, Info, Share2, Eye, EyeOff, Smartphone, LocateFixed, Volume2, Globe, MapPinned, ExternalLink } from 'lucide-react'
 import { PHOTO_CREDITS } from '../data/places'
-import { useStore, setSetting, exportData, importData, resetTripProgress, type Energy, type Theme } from '../lib/store'
+import { useStore, setSetting, exportData, importData, resetTripProgress, type Energy, type Theme, type AiProvider } from '../lib/store'
+import { enableGps } from '../lib/geo'
+import { speak } from '../lib/speech'
 import { isStandalone } from '../lib/pwa'
 import { back } from '../lib/router'
 import { open, toast, confirmAsk } from '../lib/bus'
-import { PageHeader, Section, Segmented, Toggle } from '../components/ui'
+import { PageHeader, Section, Segmented, Toggle, Ext } from '../components/ui'
 import CalendarCard from '../components/CalendarCard'
 
 export default function SettingsView() {
@@ -80,6 +82,21 @@ export default function SettingsView() {
           </div>
         </Section>
 
+        <Section title="ไกด์นำทางจากตำแหน่งจริง" kicker="GPS">
+          <div className="card divide-y divide-black/5 dark:divide-white/5">
+            <Line icon={LocateFixed} title="ใช้ตำแหน่งของฉัน" sub="คำนวณเวลาเดินไปสถานี เช็กอินจุดแวะอัตโนมัติ · ทำงานขณะเปิดแอป ตำแหน่งไม่ถูกส่งไปไหน (ยกเว้นเปิดให้ AI ด้านล่าง)">
+              <Toggle label="ใช้ตำแหน่ง" on={s.gps} onChange={async (v) => {
+                if (!v) return setSetting('gps', false)
+                const ok = await enableGps((x) => setSetting('gps', x))
+                toast(ok ? 'เปิดตำแหน่งแล้ว' : 'ใช้ตำแหน่งไม่ได้ · อนุญาตตำแหน่งในการตั้งค่าเบราว์เซอร์')
+              }} />
+            </Line>
+            <Line icon={Volume2} title="เล่าเรื่องเมื่อถึงจุดแวะ" sub="อ่านออกเสียงคำบรรยายจุดนั้นให้ฟังอัตโนมัติ (ต้องเปิดตำแหน่ง)">
+              <Toggle label="เล่าเรื่องอัตโนมัติ" on={s.voice} onChange={(v) => { setSetting('voice', v); if (v && !speak('เปิดเสียงนำเที่ยวแล้ว')) toast('เครื่องนี้ไม่รองรับเสียงอ่าน') }} />
+            </Line>
+          </div>
+        </Section>
+
         <Section title="ปฏิทินและการเตือน">
           <CalendarCard />
         </Section>
@@ -94,16 +111,36 @@ export default function SettingsView() {
         </Section>
 
         <Section title="Ask ALPEN · AI" kicker="ไม่บังคับ">
-          <div className="card p-4">
-            <div className="flex items-center gap-2 text-[14.5px] font-bold"><Bot size={17} /> Claude API key</div>
-            <p className="mt-1 text-[12.5px] leading-relaxed text-mute dark:text-white/55">
-              ไม่ใส่ก็ใช้ได้: ALPEN ตอบจากข้อมูลทริปแบบออฟไลน์ · ใส่ key เพื่อถามอะไรก็ได้ด้วย Claude (ต้องมีอินเทอร์เน็ต มีค่าใช้จ่ายตามการใช้งานในบัญชี Anthropic Console ของคุณ) · key เก็บในเครื่องนี้เท่านั้น ไม่ถูกส่งออกในไฟล์สำรอง
-            </p>
-            <div className="mt-2 flex gap-2">
-              <input type={showKey ? 'text' : 'password'} autoComplete="off" spellCheck={false} placeholder="sk-ant-…" value={s.apiKey} onChange={(e) => setSetting('apiKey', e.target.value.trim())} className="h-12 min-w-0 flex-1 rounded-xl border border-black/10 bg-white px-3.5 font-mono text-[14px] outline-none focus:border-forest dark:border-white/10 dark:bg-night-2" />
-              <button className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-black/[0.05] dark:bg-white/10" onClick={() => setShowKey((x) => !x)} aria-label={showKey ? 'ซ่อน' : 'แสดง'}>{showKey ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+          <div className="card divide-y divide-black/5 dark:divide-white/5">
+            <div className="p-4">
+              <div className="flex items-center gap-2 text-[14.5px] font-bold"><Bot size={17} /> ผู้ให้บริการ AI</div>
+              <p className="mt-1 text-[12.5px] leading-relaxed text-mute dark:text-white/55">
+                ไม่ใส่ key ก็ใช้ได้: ALPEN ตอบจากข้อมูลทริปแบบออฟไลน์ · ใส่ key เพื่อถามอะไรก็ได้ (มีค่าใช้จ่ายตามการใช้งานในบัญชีของคุณ) · key เก็บในเครื่องนี้เท่านั้น ไม่ถูกส่งออกในไฟล์สำรอง
+              </p>
+              <Segmented<AiProvider> value={s.aiProvider} onChange={(v) => setSetting('aiProvider', v)} size="sm" options={[{ v: 'claude', label: 'Claude (Anthropic)' }, { v: 'openrouter', label: 'OpenRouter' }]} />
+              {s.aiProvider === 'claude' ? (
+                <>
+                  <KeyInput value={s.apiKey} placeholder="sk-ant-…" show={showKey} onShow={() => setShowKey((x) => !x)} onChange={(v) => setSetting('apiKey', v)} />
+                  <p className="mt-2 text-[12px] text-mute dark:text-white/55">สร้าง key ที่ Anthropic Console (console.anthropic.com)</p>
+                </>
+              ) : (
+                <>
+                  <KeyInput value={s.orKey} placeholder="sk-or-…" show={showKey} onShow={() => setShowKey((x) => !x)} onChange={(v) => setSetting('orKey', v)} />
+                  <label className="mt-3 block text-[13px] font-bold">โมเดล</label>
+                  <input value={s.orModel} onChange={(e) => setSetting('orModel', e.target.value.trim())} spellCheck={false} autoCapitalize="off" placeholder="openrouter/auto" className="mt-1 h-11 w-full rounded-xl border border-black/10 bg-white px-3.5 font-mono text-[14px] outline-none focus:border-forest dark:border-white/10 dark:bg-night-2" />
+                  <p className="mt-2 text-[12px] leading-relaxed text-mute dark:text-white/55">
+                    สร้าง key และเติมเครดิตที่ openrouter.ai · ใส่ชื่อโมเดลตามที่หน้า Models แสดง (เช่น <span className="font-mono">openrouter/auto</span> ให้ระบบเลือกให้) ·{' '}
+                    <Ext href="https://openrouter.ai/models" className="inline-flex items-center gap-0.5 font-bold text-forest dark:text-emerald-300">ดูรายชื่อโมเดล <ExternalLink size={12} /></Ext>
+                  </p>
+                </>
+              )}
             </div>
-            {s.apiKey && <button className="mt-2 text-[12.5px] font-bold text-swiss" onClick={() => setSetting('apiKey', '')}>ลบ key</button>}
+            <Line icon={Globe} title="ค้นเว็บเมื่อจำเป็น" sub="ตอบเรื่องที่เปลี่ยนบ่อยได้ (เวลาเปิดวันนี้ งานอีเวนต์ ข่าว) · มีค่าใช้จ่ายเพิ่มต่อการค้น">
+              <Toggle label="ค้นเว็บ" on={s.webSearch} onChange={(v) => setSetting('webSearch', v)} />
+            </Line>
+            <Line icon={MapPinned} title="ส่งตำแหน่งให้ AI" sub="ให้ AI แนะนำจากจุดที่อยู่จริง · พิกัดถูกส่งไปยังผู้ให้บริการ AI ที่เลือก (ต้องเปิดใช้ตำแหน่ง)">
+              <Toggle label="ส่งตำแหน่งให้ AI" on={s.aiLocation} onChange={(v) => setSetting('aiLocation', v)} />
+            </Line>
           </div>
         </Section>
 
@@ -160,6 +197,18 @@ export default function SettingsView() {
         </Section>
       </div>
     </div>
+  )
+}
+
+function KeyInput({ value, placeholder, show, onShow, onChange }: { value: string; placeholder: string; show: boolean; onShow: () => void; onChange: (v: string) => void }) {
+  return (
+    <>
+      <div className="mt-3 flex gap-2">
+        <input type={show ? 'text' : 'password'} autoComplete="off" spellCheck={false} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value.trim())} className="h-12 min-w-0 flex-1 rounded-xl border border-black/10 bg-white px-3.5 font-mono text-[14px] outline-none focus:border-forest dark:border-white/10 dark:bg-night-2" />
+        <button className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-black/[0.05] dark:bg-white/10" onClick={onShow} aria-label={show ? 'ซ่อน' : 'แสดง'}>{show ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+      </div>
+      {value && <button className="mt-2 text-[12.5px] font-bold text-swiss" onClick={() => onChange('')}>ลบ key</button>}
+    </>
   )
 }
 

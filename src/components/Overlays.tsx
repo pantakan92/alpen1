@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Phone, Siren, Building2, Home, Navigation, MapPinned, Heart, Volume2, ChevronRight, Send, Loader2, Sparkles, Trash2, Cloud, TrainFront, Clock, Snowflake,
-  BatteryLow, Ban, CloudRain, ExternalLink, Video, FlaskConical, Play, Square, Maximize2, ArrowLeft, StopCircle, type LucideIcon,
+  BatteryLow, Ban, CloudRain, ExternalLink, Video, FlaskConical, Play, Square, Maximize2, ArrowLeft, StopCircle, WandSparkles, Globe, type LucideIcon,
 } from 'lucide-react'
 import { DAYS, dayByN, type Day } from '../data'
 import { WEBCAMS, stayById } from '../data/places'
 import { EMERGENCY, EMBASSIES, MEDICAL_PHRASES, FAMILY_CARD } from '../data/reference'
 import { PLAN_B, MISSED, SKY_RULES, WHAT_IF, OFF_PLAN, type OffPlanId } from '../data/planb'
 import { useOverlay, close, open, toast, confirmAsk } from '../lib/bus'
-import { useStore, setState, setPlanB, type ChatMsg } from '../lib/store'
+import { useStore, setState, setPlanB, addAdjust, markBoard, getState, type ChatMsg } from '../lib/store'
 import { nowMs, useNow, startSim, stopSim, shiftSim } from '../lib/clock'
-import { tripStatus } from '../lib/engine'
-import { offlineAnswer, askClaude, claudeError } from '../lib/ask'
+import { tripStatus, todayView, baseEvents } from '../lib/engine'
+import { offlineAnswer, askClaude, askOpenRouter, aiError } from '../lib/ask'
 import { gWalk, gTransitHere, SBB, tel, METEO } from '../lib/links'
 import { speak, canSpeak, stopSpeak } from '../lib/speech'
 import { zEpoch, fmtClock, zParts, thDate } from '../lib/time'
@@ -290,6 +290,56 @@ function OffPlan() {
   )
 }
 
+/** "We are N minutes behind": the app re-plans the rest of today. */
+function SlowReplan({ day, now }: { day: Day; now: number }) {
+  if (tripStatus(now).day?.n !== day.n) return null
+  const st = getState()
+  const v = todayView(day, now, st)
+  const cur = v.current
+  // in the middle of something: it runs over; otherwise we will reach the next departure late
+  const ev = cur ?? v.next
+  if (!ev) return null
+  const aboard = !!cur?.depart
+  const mode = cur ? 'extend' : 'late'
+  const apply = (min: number) => {
+    addAdjust(day.n, { from: ev.id, at: nowMs(), mode, delay: min })
+    toast(`ปรับแผนแล้ว · ช้ากว่าเดิม ${min} นาที`)
+    close()
+    go('today')
+  }
+  return (
+    <div className="card p-4">
+      <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.12em] text-gold"><WandSparkles size={14} /> ให้แอปปรับแผนที่เหลือของวันนี้</div>
+      <div className="mt-1 text-[14px]">{aboard ? `รถ ${ev.start} ${ev.title} ช้ากี่นาที?` : `ตอนนี้ (${ev.start} ${ev.title}) ช้ากว่าแผนประมาณเท่าไร?`}</div>
+      <div className="mt-3 grid grid-cols-4 gap-2">
+        {[15, 30, 45, 60].map((m) => <button key={m} className="btn btn-soft h-11 text-[14px]" onClick={() => apply(m)}>+{m}′</button>)}
+      </div>
+      <div className="mt-2 text-[12px] text-mute dark:text-white/55">แอปจะย่นจุดที่ยืดหยุ่นได้ แนะนำจุดที่ควรข้าม และบอกว่ายังทันรถขบวนถัดไปไหม · ยกเลิกได้ทุกเมื่อ</div>
+    </div>
+  )
+}
+
+/** Pick the departure that was missed: Today then shows live alternatives and re-plans. */
+function MarkMissed({ day, now }: { day: Day; now: number }) {
+  if (tripStatus(now).day?.n !== day.n) return null
+  const board = getState().board
+  const list = baseEvents(day).filter((e) => e.depart && e.s <= now + 15 * 60000 && e.s >= now - 3 * 3600000 && board[e.id] !== 'missed').slice(-3)
+  if (!list.length) return null
+  return (
+    <div className="card p-4">
+      <div className="text-[12px] font-bold uppercase tracking-[0.12em] text-gold">พลาดขบวนไหน?</div>
+      <div className="mt-2 space-y-2">
+        {list.map((e) => (
+          <button key={e.id} className="btn btn-soft h-11 w-full justify-start text-[14px]" onClick={() => { markBoard(e.id, 'missed'); close(); go('today') }}>
+            <TrainFront size={16} /> {e.start} {e.title}
+          </button>
+        ))}
+      </div>
+      <div className="mt-2 text-[12px] text-mute dark:text-white/55">หน้า Today จะแสดงรอบถัดไปจริง และปรับแผนที่เหลือให้</div>
+    </div>
+  )
+}
+
 function Advice({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="card p-4">
@@ -320,11 +370,17 @@ function OffPlanResult({ day, reason, now }: { day: Day; reason: OffPlanId; now:
           {(upcomingMissed.length ? upcomingMissed : missed).map((m) => (
             <Advice key={m.dep} title={`พลาด ${m.dep} ${m.label}`}>{m.next}</Advice>
           ))}
+          <MarkMissed day={day} now={now} />
           {!missed.length && <Advice title="พลาดรถ">เปิด SBB ค้นรอบถัดไปจากตำแหน่งปัจจุบัน รถส่วนใหญ่มีทุก 30–60 นาที พาสใช้ได้ทุกขบวน</Advice>}
           <Ext href={SBB} className="btn btn-primary w-full"><TrainFront size={17} /> เปิด SBB หารอบใหม่</Ext>
         </>
       )}
-      {reason === 'slow' && <Advice title="ช้ากว่าแผน">{day.ifBroken.slow}</Advice>}
+      {reason === 'slow' && (
+        <>
+          <SlowReplan day={day} now={now} />
+          <Advice title="ช้ากว่าแผน">{day.ifBroken.slow}</Advice>
+        </>
+      )}
       {(reason === 'tired' || reason === 'cold') && (
         <>
           <Advice title={reason === 'cold' ? 'หนาวมาก' : 'เหนื่อย'}>{day.ifBroken.tired}</Advice>
@@ -384,11 +440,13 @@ function OffPlanResult({ day, reason, now }: { day: Day; reason: OffPlanId; now:
 }
 
 /* ------------------------------------------------------------------ ASK */
-const SUGGEST = ['ตอนนี้ต้องทำอะไร', 'รถขบวนต่อไปกี่โมง', 'ห้องน้ำใกล้สุด', 'คืนนี้พักที่ไหน', 'แผนสำรองวันนี้', '20 ฟรังก์กี่บาท', 'คุณแม่เหนื่อย ทำไงดี', 'พาสครอบคลุมอะไร']
+const SUGGEST = ['ตอนนี้ต้องทำอะไร', 'รถขบวนต่อไปกี่โมง', 'นั่งฝั่งไหนวิวดี', 'ห้องน้ำใกล้สุด', 'คืนนี้พักที่ไหน', 'แผนสำรองวันนี้', '20 ฟรังก์กี่บาท', 'คุณแม่เหนื่อย ทำไงดี', 'พาสครอบคลุมอะไร']
 
 function Ask({ initial }: { initial?: string }) {
   const chat = useStore((s) => s.chat)
-  const apiKey = useStore((s) => s.settings.apiKey)
+  const ai = useStore((s) => s.settings)
+  const ready = ai.aiProvider === 'openrouter' ? !!ai.orKey : !!ai.apiKey
+  const providerName = ai.aiProvider === 'openrouter' ? 'OpenRouter' : 'Claude'
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [live, setLive] = useState('')
@@ -405,7 +463,7 @@ function Ask({ initial }: { initial?: string }) {
     const userMsg: ChatMsg = { role: 'user', text: question, ts: Date.now() }
     push(userMsg)
     const online = navigator.onLine
-    if (!apiKey || !online) {
+    if (!ready || !online) {
       push({ role: 'assistant', text: offlineAnswer(question, nowMs()), ts: Date.now(), src: 'offline' })
       return
     }
@@ -415,10 +473,11 @@ function Ask({ initial }: { initial?: string }) {
     ctrl.current = c
     try {
       const history = [...chat.slice(-12), userMsg]
-      const answer = await askClaude(history, apiKey, nowMs(), setLive, c.signal)
-      push({ role: 'assistant', text: answer || offlineAnswer(question, nowMs()), ts: Date.now(), src: answer ? 'claude' : 'offline' })
+      const opts = { web: ai.webSearch, onText: setLive, signal: c.signal }
+      const r = ai.aiProvider === 'openrouter' ? await askOpenRouter(history, ai.orKey, ai.orModel, nowMs(), opts) : await askClaude(history, ai.apiKey, nowMs(), opts)
+      push({ role: 'assistant', text: r.text || offlineAnswer(question, nowMs()), ts: Date.now(), src: r.text ? ai.aiProvider : 'offline', web: r.text ? r.web : undefined })
     } catch (e) {
-      const msg = claudeError(e)
+      const msg = aiError(e, ai.aiProvider)
       push({ role: 'assistant', text: `${offlineAnswer(question, nowMs())}\n\n(${msg})`, ts: Date.now(), src: 'offline' })
     } finally {
       setBusy(false)
@@ -447,7 +506,7 @@ function Ask({ initial }: { initial?: string }) {
         {chat.length === 0 && (
           <div className="rounded-2xl bg-glacier/60 p-4 text-[14px] leading-relaxed dark:bg-white/5">
             สวัสดีครับ ผมรู้แผนทริปทั้ง 7 วัน ถามได้เลย เช่น รถขบวนต่อไป ห้องน้ำ ที่พัก แผนสำรอง แปลงเงิน
-            <div className="mt-2 text-[12.5px] text-mute dark:text-white/55">{apiKey ? 'เชื่อมต่อ Claude แล้ว · ออฟไลน์จะตอบจากข้อมูลในเครื่อง' : 'โหมดออฟไลน์ · ตอบจากข้อมูลทริปในเครื่อง (ใส่ API key ในตั้งค่าเพื่อถามอะไรก็ได้)'}</div>
+            <div className="mt-2 text-[12.5px] text-mute dark:text-white/55">{ready ? `เชื่อมต่อ ${providerName} แล้ว · รู้เวลา แผนวันนี้${ai.gps && ai.aiLocation ? ' และตำแหน่งของคุณ' : ''} · ออฟไลน์จะตอบจากข้อมูลในเครื่อง` : 'โหมดออฟไลน์ · ตอบจากข้อมูลทริปในเครื่อง (ใส่ API key ในตั้งค่าเพื่อถามอะไรก็ได้)'}</div>
           </div>
         )}
         {chat.map((m, i) => <Bubble key={i} m={m} />)}
@@ -460,6 +519,15 @@ function Ask({ initial }: { initial?: string }) {
       </div>
       <div className="sticky bottom-0 -mx-5 border-t border-black/5 bg-snow px-5 pt-2 dark:border-white/5 dark:bg-night">
         <div className="no-scrollbar -mx-5 flex gap-1.5 overflow-x-auto px-5 pb-2">
+          {ready && (
+            <button
+              onClick={() => { setState((s) => ({ ...s, settings: { ...s.settings, webSearch: !s.settings.webSearch } })); toast(ai.webSearch ? 'ปิดค้นเว็บ' : 'เปิดค้นเว็บ · ตอบเรื่องที่เปลี่ยนบ่อยได้ดีขึ้น (มีค่าใช้จ่ายเพิ่ม)') }}
+              aria-pressed={ai.webSearch}
+              className={cx('flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-[12.5px] font-bold', ai.webSearch ? 'bg-sky-600 text-white' : 'bg-black/[0.05] text-mute dark:bg-white/[0.08] dark:text-white/60')}
+            >
+              <Globe size={13} /> ค้นเว็บ{ai.webSearch ? ' เปิด' : ''}
+            </button>
+          )}
           {SUGGEST.map((s) => <button key={s} onClick={() => send(s)} disabled={busy} className="h-8 shrink-0 rounded-full bg-black/[0.05] px-3 text-[12.5px] font-semibold disabled:opacity-50 dark:bg-white/[0.08]">{s}</button>)}
         </div>
         <form onSubmit={(e) => { e.preventDefault(); send(text) }} className="flex items-end gap-2 pb-1">
@@ -494,7 +562,7 @@ function Bubble({ m }: { m: ChatMsg }) {
         <span className="whitespace-pre-line">{m.text}</span>
       </div>
       <div className="mt-1 flex items-center gap-2 px-1 text-[11px] text-mute dark:text-white/45">
-        <span>{m.src === 'claude' ? 'Claude · อิงข้อมูลทริป' : 'ออฟไลน์ · จากแผนทริป'}</span>
+        <span>{m.src === 'claude' ? 'Claude' : m.src === 'openrouter' ? 'OpenRouter' : 'ออฟไลน์ · จากแผนทริป'}{m.src && m.src !== 'offline' ? (m.web ? ' · ค้นเว็บ' : ' · อิงข้อมูลทริป') : ''}</span>
         {canSpeak() && (
           <button className="flex items-center gap-0.5 font-bold" onClick={() => { if (speaking) { stopSpeak(); setSpeaking(false) } else { speak(m.text, 'th-TH', () => setSpeaking(false)); setSpeaking(true) } }}>
             {speaking ? <Square size={11} /> : <Play size={11} />} {speaking ? 'หยุด' : 'อ่านออกเสียง'}
