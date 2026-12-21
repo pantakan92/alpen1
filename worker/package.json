@@ -1,9 +1,9 @@
 {
-  "name": "alpen-family",
+  "name": "alpen1",
   "private": true,
   "scripts": {
     "deploy": "wrangler deploy",
-    "build": "node --check index.mjs"
+    "build": "node --check index.mjs && echo ALPEN-Worker-OK"
   },
   "devDependencies": {
     "wrangler": "^4.60.0"
