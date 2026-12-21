@@ -1,3 +1,4 @@
+import { askFamily, logout } from './family'
 import { DAYS, type Day } from '../data'
 import { stayById, FLIGHTS } from '../data/places'
 import { PLAN_B, WHAT_IF, planStepsForDay } from '../data/planb'
@@ -172,164 +173,17 @@ function tripContext(): string {
   return `Group: 3 Thai travellers (son who leads, his partner, his mother).\n\nITINERARY\n${days}\n\nPLAN B\n${plans}\n\nPASS: free ${PASS.free.join(', ')}; 50% off ${PASS.half.join(', ')}; 25% off ${PASS.quarter.join(', ')}; not covered ${PASS.none.join(', ')}.\nEMERGENCY: ${EMERGENCY.map((e) => `${e.n} ${e.label} ${e.where}`).join('; ')}.`
 }
 
-const SYSTEM = `You are ALPEN, a calm, practical Thai-speaking travel companion for a family of three (a son who leads the trip, his partner, and his mother) on a winter trip in Switzerland and Alsace, 26 Dec 2026 – 1 Jan 2027.
-Answer in Thai, short and scannable (2–6 lines, bullets allowed), suitable for reading on a phone in the cold.
-Ground every schedule, price, address and booking detail in the trip data provided. If something is not in the data or may have changed (live timetables, opening hours, weather), say so plainly and tell them to check SBB, the operator, or MeteoSwiss. Never invent train times; live departures are only those listed under "Live SBB".
-If the user's location is given, use it for nearby advice (how far, which way, what is close), but say distances are approximate.
-You may answer general travel questions beyond the plan (culture, food, history, phrases) as a knowledgeable guide.
-Prioritise safety (mountain weather, ice, darkness ~16:45) and the mother's comfort.`
-
-const WEB_NOTE = 'Web search is available: use it for things that change (opening hours today, events, closures, news, weather alerts) or that are not in the trip data, and name the source briefly.'
-
-export interface AskOpts {
-  web: boolean
-  onText: (t: string) => void
-  signal?: AbortSignal
+export async function askOnline(h: ChatMsg[], now:number, signal:AbortSignal,image?:string): Promise<{text:string;web:boolean}> {
+  const {settings,sim}=getState()
+  if(sim.on) throw new Error('Simulation')
+  const messages=h.slice(-8).map(m=>({role:m.role,content:m.text.slice(0,3000)}))
+  return askFamily({messages,image,context:liveContext(now)+'\n'+tripContext(),mode:settings.aiProvider,web:settings.webSearch},signal)
 }
-
-export interface AskResult {
-  text: string
-  web: boolean
-}
-
-function history(h: ChatMsg[]) {
-  return h
-    .filter((m) => m.text.trim())
-    .slice(-12)
-    .map((m) => ({ role: m.role, content: m.text }))
-}
-
-/** Ask Claude with the user's own API key (browser → api.anthropic.com). Streams text into onText. */
-export async function askClaude(h: ChatMsg[], apiKey: string, now: number, o: AskOpts): Promise<AskResult> {
-  const { default: Anthropic } = await import('@anthropic-ai/sdk')
-  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 1 })
-  const st = tripStatus(now)
-  const system = [
-    { type: 'text' as const, text: SYSTEM },
-    { type: 'text' as const, text: tripContext(), cache_control: { type: 'ephemeral' as const } },
-    { type: 'text' as const, text: `${o.web ? `${WEB_NOTE}\n\n` : ''}NOW\n${liveContext(now)}` },
-  ]
-  const tools = [
-    {
-      type: 'web_search_20260318' as const,
-      name: 'web_search' as const,
-      max_uses: 3,
-      user_location: { type: 'approximate' as const, country: st.day?.n === 3 ? 'FR' : 'CH', timezone: 'Europe/Zurich' },
-    },
-  ]
-
-  const run = async (web: boolean): Promise<AskResult> => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const messages: any[] = history(h)
-    let acc = ''
-    let searched = false
-    // a long server-side search may pause the turn: continue it a couple of times
-    for (let round = 0; round < 3; round++) {
-      const stream = client.beta.messages.stream(
-        {
-          model: 'claude-opus-5-5',
-          max_tokens: 2500,
-          betas: ['server-side-fallback-2026-07-01'],
-          fallbacks: 'default',
-          output_config: { effort: 'low' },
-          system,
-          messages,
-          ...(web ? { tools } : {}),
-        },
-        { signal: o.signal },
-      )
-      stream.on('text', (t) => {
-        acc += t
-        o.onText(acc)
-      })
-      const final = await stream.finalMessage()
-      if (final.content.some((b) => b.type === 'server_tool_use')) searched = true
-      if (final.stop_reason === 'refusal') return { text: acc || 'ขออภัย คำถามนี้ตอบไม่ได้ ลองถามใหม่อีกแบบ', web: searched }
-      if (final.stop_reason !== 'pause_turn') break
-      messages.push({ role: 'assistant', content: final.content })
-    }
-    return { text: acc, web: searched }
-  }
-
-  if (!o.web) return run(false)
-  try {
-    return await run(true)
-  } catch (e) {
-    // web search not enabled for this key/organization: answer without it rather than fail
-    if ((e as { status?: number })?.status === 400) return run(false)
-    throw e
-  }
-}
-
-/** Ask any model through OpenRouter (OpenAI-compatible chat completions, streamed). */
-export async function askOpenRouter(h: ChatMsg[], key: string, model: string, now: number, o: AskOpts): Promise<AskResult> {
-  const sys = `${SYSTEM}${o.web ? `\n${WEB_NOTE}` : ''}\n\n${tripContext()}\n\nNOW\n${liveContext(now)}`
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    signal: o.signal,
-    headers: {
-      Authorization: `Bearer ${key}`,
-      'Content-Type': 'application/json',
-      'HTTP-Referer': location.origin,
-      'X-Title': 'ALPEN Swiss Guide',
-    },
-    body: JSON.stringify({
-      model: model || 'openrouter/auto',
-      stream: true,
-      max_tokens: 1500,
-      messages: [{ role: 'system', content: sys }, ...history(h)],
-      ...(o.web ? { plugins: [{ id: 'web', max_results: 3 }] } : {}),
-    }),
-  })
-  if (!res.ok || !res.body) {
-    let msg = ''
-    try {
-      msg = ((await res.json()) as { error?: { message?: string } })?.error?.message ?? ''
-    } catch {
-      /* not json */
-    }
-    throw Object.assign(new Error(msg || `HTTP ${res.status}`), { status: res.status })
-  }
-  const reader = res.body.getReader()
-  const dec = new TextDecoder()
-  let buf = ''
-  let acc = ''
-  for (;;) {
-    const { value, done } = await reader.read()
-    if (done) break
-    buf += dec.decode(value, { stream: true })
-    let nl: number
-    while ((nl = buf.indexOf('\n')) >= 0) {
-      const line = buf.slice(0, nl).trim()
-      buf = buf.slice(nl + 1)
-      if (!line.startsWith('data:')) continue // comments (": OPENROUTER PROCESSING") and blank lines
-      const data = line.slice(5).trim()
-      if (data === '[DONE]') return { text: acc, web: o.web }
-      try {
-        const j = JSON.parse(data) as { error?: { message?: string; code?: number }; choices?: { delta?: { content?: string } }[] }
-        if (j.error) throw Object.assign(new Error(j.error.message ?? 'error'), { status: j.error.code ?? 500 })
-        const t = j.choices?.[0]?.delta?.content
-        if (t) {
-          acc += t
-          o.onText(acc)
-        }
-      } catch (e) {
-        if ((e as { status?: number }).status) throw e
-        /* partial or non-JSON line: skip */
-      }
-    }
-  }
-  return { text: acc, web: o.web }
-}
-
-export function aiError(e: unknown, provider: 'claude' | 'openrouter' = 'claude'): string {
-  const err = e as { status?: number; name?: string; message?: string }
-  const who = provider === 'claude' ? 'Claude' : 'OpenRouter'
-  if (err?.name === 'AbortError') return 'ยกเลิกแล้ว'
-  if (err?.status === 401) return 'API key ไม่ถูกต้อง ตรวจในหน้าตั้งค่า'
-  if (err?.status === 402) return 'เครดิต OpenRouter ไม่พอ เติมเครดิตที่ openrouter.ai'
-  if (err?.status === 404 && provider === 'openrouter') return 'ไม่พบโมเดลนี้ใน OpenRouter ตรวจชื่อโมเดลในหน้าตั้งค่า'
-  if (err?.status === 429) return 'เรียกใช้ถี่เกินไป รอสักครู่แล้วลองใหม่'
-  if (err?.status && err.status >= 500) return `เซิร์ฟเวอร์ ${who} ขัดข้องชั่วคราว ใช้คำตอบออฟไลน์ไปก่อน`
-  return `ต่อ ${who} ไม่ได้ (ออฟไลน์?) ใช้คำตอบออฟไลน์แทน`
+export function aiError(e:unknown){
+  const err=e as {status?:number;name?:string}
+  if(err.name==='AbortError') return 'ยกเลิกแล้ว'
+  if(err.status===401){logout();return 'กรุณาเข้าสู่ระบบ AI อีกครั้ง'}
+  if(err.status===402)return 'วงเงิน AI ไม่พอ ใช้ข้อมูลในเครื่องแทน'
+  if(err.status===429)return 'ถึงขีดจำกัดการใช้งาน กรุณาลองใหม่ภายหลัง'
+  return 'ติดต่อ AI ไม่ได้ ใช้ข้อมูลในเครื่องแทน'
 }
