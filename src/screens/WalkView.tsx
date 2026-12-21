@@ -1,0 +1,216 @@
+import { useMemo, useState } from 'react'
+import { Navigation, Check, Volume2, Square, Clock, Footprints, Flag, BookOpen, MapPin, Lightbulb, RotateCcw, Camera } from 'lucide-react'
+import { walkById, type Stop, type Importance } from '../data'
+import { useStore, toggleStop, setState } from '../lib/store'
+import { useTheme } from '../lib/theme'
+import { gWalk, gNear } from '../lib/links'
+import { back } from '../lib/router'
+import { toast } from '../lib/bus'
+import { canSpeak, speak, stopSpeak } from '../lib/speech'
+import { PageHeader, Segmented, Section, Ext, Empty, cx } from '../components/ui'
+import LeafMap, { type Pin } from '../components/LeafMap'
+
+type Mode = 'express' | 'classic' | 'explorer' | 'easy'
+const MODE_INFO: Record<Mode, { label: string; text: string; keep: Importance[] }> = {
+  express: { label: 'Express', text: 'เฉพาะจุดห้ามพลาด · เวลาน้อย', keep: ['must'] },
+  classic: { label: 'Classic', text: 'ตามแผนที่วางไว้', keep: ['must', 'should'] },
+  explorer: { label: 'Explorer', text: 'ทุกจุดรวมจุดเสริม', keep: ['must', 'should', 'optional'] },
+  easy: { label: 'Easy', text: 'สบายสำหรับคุณแม่ · จุดหลักและแวะพักบ่อย', keep: ['must'] },
+}
+const IMP: Record<Importance, { t: string; c: string }> = {
+  must: { t: 'ห้ามพลาด', c: 'bg-swiss/10 text-swiss' },
+  should: { t: 'ควรไป', c: 'bg-forest/10 text-forest dark:bg-white/10 dark:text-emerald-300' },
+  optional: { t: 'ถ้ามีเวลา', c: 'bg-black/5 text-mute dark:bg-white/10 dark:text-white/55' },
+}
+
+export default function WalkView({ id }: { id: string }) {
+  const found = walkById(id)
+  const energy = useStore((s) => s.settings.energy)
+  const stops = useStore((s) => s.stops)
+  const dark = useTheme()
+  const [mode, setMode] = useState<Mode>(energy === 'relax' ? 'easy' : energy === 'explorer' ? 'explorer' : 'classic')
+  const [speaking, setSpeaking] = useState(false)
+  const [focus, setFocus] = useState<{ lat: number; lng: number } | null>(null)
+
+  const list = useMemo(() => {
+    if (!found) return []
+    const keep = MODE_INFO[mode].keep
+    return found.walk.stops.map((s, i) => ({ s, i, key: `${found.walk.id}:${i}` })).filter((x) => keep.includes(x.s.imp))
+  }, [found, mode])
+
+  if (!found) {
+    return (
+      <div>
+        <PageHeader title="ไม่พบเส้นทาง" onBack={() => back('journey')} />
+        <div className="mx-auto max-w-xl p-4"><Empty icon={MapPin} title="ไม่พบทัวร์เดินนี้" text="ลองกลับไปเลือกจากหน้าวัน" /></div>
+      </div>
+    )
+  }
+  const { walk, day } = found
+  const nextIdx = list.findIndex((x) => !stops[x.key])
+  const done = list.filter((x) => stops[x.key]).length
+  const walkMin = list.reduce((a, x) => a + x.s.walk, 0)
+  const stayMin = list.reduce((a, x) => a + x.s.stay, 0)
+
+  const pins: Pin[] = list.map((x, k) => ({
+    id: x.key,
+    lat: x.s.lat,
+    lng: x.s.lng,
+    label: `${k + 1}. ${x.s.name}`,
+    text: stops[x.key] ? '✓' : String(k + 1),
+    tone: stops[x.key] ? 'done' : k === nextIdx ? 'gold' : x.s.imp === 'must' ? 'red' : 'forest',
+    onClick: () => document.getElementById(`stop-${x.key}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+  }))
+  const line = list.map((x) => [x.s.lat, x.s.lng] as [number, number])
+
+  const story = walk.story
+  const toggleStory = (short: boolean) => {
+    if (!story) return
+    if (speaking) {
+      stopSpeak()
+      setSpeaking(false)
+      return
+    }
+    const text = short ? story.text.split(/(?<=[.!?。]|\s{2})/).slice(0, 2).join(' ') || story.text.slice(0, 220) : `${story.title}. ${story.text}`
+    const ok = speak(text, 'th-TH', () => setSpeaking(false))
+    if (ok) setSpeaking(true)
+    else toast('เครื่องนี้ไม่รองรับเสียงอ่าน')
+  }
+
+  return (
+    <div className="pb-10">
+      <PageHeader title={walk.title} sub={`วันที่ ${day.n} · ${walk.subtitle}`} onBack={() => back(`day/${day.n}`)} />
+      <LeafMap pins={pins} line={line} className="h-[38vh] min-h-[240px]" dark={dark} fitKey={`${walk.id}:${mode}`} focus={focus} attribution="topright" insetBottom={24} noticeClass="right-3 bottom-8" />
+      <div className="mx-auto max-w-xl px-4">
+        <div className="-mt-6 relative z-10 card p-4">
+          <Segmented<Mode> value={mode} onChange={setMode} size="sm" options={(Object.keys(MODE_INFO) as Mode[]).map((m) => ({ v: m, label: MODE_INFO[m].label }))} />
+          <div className="mt-2 text-center text-[12.5px] text-mute dark:text-white/55">{MODE_INFO[mode].text}</div>
+          <div className="mt-3 grid grid-cols-4 gap-2 text-center">
+            <Mini icon={Flag} k="เริ่ม" v={walk.start} />
+            <Mini icon={MapPin} k="จุด" v={`${done}/${list.length}`} />
+            <Mini icon={Footprints} k="เดิน" v={`${walkMin}′`} />
+            <Mini icon={Clock} k="แวะ" v={`${stayMin}′`} />
+          </div>
+          {mode === 'easy' && (
+            <div className="mt-3 rounded-xl bg-glacier/70 px-3 py-2 text-[12.5px] dark:bg-white/5">คุณแม่: {day.mom.walking} · พักได้ที่ {day.mom.wait}</div>
+          )}
+        </div>
+
+        {walk.marks.length > 0 && (
+          <div className="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4">
+            {walk.marks.map(([t, l]) => (
+              <div key={t + l} className="shrink-0 rounded-2xl border border-black/5 bg-white px-3 py-2 dark:border-white/5 dark:bg-night-2">
+                <div className="text-[13px] font-extrabold tabular-nums">{t}</div>
+                <div className="text-[11.5px] text-mute dark:text-white/55">{l}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <Section
+          title="จุดแวะ"
+          action={done > 0 ? (
+            <button className="flex items-center gap-1 text-[12.5px] font-bold text-mute" onClick={() => { setState((s) => { const st = { ...s.stops }; list.forEach((x) => delete st[x.key]); return { ...s, stops: st } }); toast('รีเซ็ตแล้ว') }}>
+              <RotateCcw size={13} /> รีเซ็ต
+            </button>
+          ) : undefined}
+        >
+          <ol className="space-y-2.5">
+            {list.map((x, k) => (
+              <StopCard
+                key={x.key}
+                id={`stop-${x.key}`}
+                n={k + 1}
+                s={x.s}
+                done={!!stops[x.key]}
+                next={k === nextIdx}
+                onToggle={() => toggleStop(x.key)}
+                onFocus={() => setFocus({ lat: x.s.lat, lng: x.s.lng })}
+              />
+            ))}
+          </ol>
+          {nextIdx === -1 && list.length > 0 && (
+            <div className="mt-3 rounded-2xl bg-emerald-50 p-4 text-center text-[14px] font-bold text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">ครบทุกจุดแล้ว เยี่ยมมาก!</div>
+          )}
+        </Section>
+
+        {story && (
+          <Section title={story.title} kicker="Story">
+            <div className="card p-4">
+              <p className="whitespace-pre-line text-[14.5px] leading-relaxed">{story.text}</p>
+              {story.tip && <div className="mt-3 flex gap-2 rounded-xl bg-gold/10 p-3 text-[13px]"><Lightbulb size={16} className="mt-0.5 shrink-0 text-gold" />{story.tip}</div>}
+              {canSpeak() && (
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button className="btn btn-soft h-11 text-[13.5px]" onClick={() => toggleStory(true)}>{speaking ? <Square size={15} /> : <Volume2 size={16} />} {speaking ? 'หยุด' : 'ฟังสั้น'}</button>
+                  <button className="btn btn-primary h-11 text-[13.5px]" onClick={() => toggleStory(false)}>{speaking ? <Square size={15} /> : <BookOpen size={16} />} {speaking ? 'หยุด' : 'ฟังเต็ม'}</button>
+                </div>
+              )}
+            </div>
+          </Section>
+        )}
+
+        {walk.extras && walk.extras.length > 0 && (
+          <Section title="จุดเสริมใกล้ ๆ">
+            <div className="card divide-y divide-black/5 dark:divide-white/5">
+              {walk.extras.map((e) => (
+                <div key={e.name} className="px-4 py-3">
+                  <div className="text-[14.5px] font-bold">{e.name}</div>
+                  <div className="text-[12.5px] text-mute dark:text-white/55">{e.meta}</div>
+                </div>
+              ))}
+            </div>
+          </Section>
+        )}
+
+        <Section title="ใกล้ ๆ ตรงนี้">
+          <div className="grid grid-cols-3 gap-2">
+            {[['ห้องน้ำ', 'toilet'], ['คาเฟ่อุ่น ๆ', 'cafe'], ['ร้านขายยา', 'pharmacy']].map(([t, q]) => (
+              <Ext key={q} href={gNear(`${q} ${walk.area}`, list[Math.max(0, nextIdx)]?.s)} className="btn btn-soft h-11 text-[13px]">{t}</Ext>
+            ))}
+          </div>
+        </Section>
+        <p className="mt-5 px-2 text-center text-[11.5px] text-mute dark:text-white/40">เวลาเดินจากคู่มือ รวมเผื่อ {walk.totals.buffer} นาที · พิกัดบางจุดเป็นค่าประมาณ ใช้ปุ่มนำทางเพื่อความแม่นยำ</p>
+      </div>
+    </div>
+  )
+}
+
+function Mini({ icon: I, k, v }: { icon: typeof Clock; k: string; v: string }) {
+  return (
+    <div className="rounded-xl bg-black/[0.035] py-2 dark:bg-white/5">
+      <I size={14} className="mx-auto text-forest dark:text-emerald-300" />
+      <div className="mt-0.5 text-[13px] font-extrabold tabular-nums">{v}</div>
+      <div className="text-[10.5px] text-mute dark:text-white/50">{k}</div>
+    </div>
+  )
+}
+
+function StopCard({ id, n, s, done, next, onToggle, onFocus }: { id: string; n: number; s: Stop; done: boolean; next: boolean; onToggle: () => void; onFocus: () => void }) {
+  return (
+    <li id={id} className={cx('card overflow-hidden transition-all', next && 'ring-2 ring-gold', done && 'opacity-70')}>
+      <div className="flex gap-3 p-4">
+        <button onClick={onFocus} aria-label="ดูบนแผนที่" className={cx('grid h-9 w-9 shrink-0 place-items-center rounded-full text-[14px] font-extrabold text-white', done ? 'bg-black/30 dark:bg-white/25' : next ? 'bg-gold' : s.imp === 'must' ? 'bg-swiss' : 'bg-forest')}>
+          {done ? <Check size={17} /> : n}
+        </button>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[15.5px] font-extrabold leading-tight">{s.name}</span>
+            <span className={cx('rounded-full px-2 py-0.5 text-[10.5px] font-bold', IMP[s.imp].c)}>{IMP[s.imp].t}</span>
+            {next && <span className="rounded-full bg-gold px-2 py-0.5 text-[10.5px] font-bold text-white">จุดถัดไป</span>}
+          </div>
+          <div className="mt-0.5 text-[12.5px] text-mute dark:text-white/55">
+            ถึง ~{s.at} · เดิน {s.walk}′ · แวะ {s.stay}′
+          </div>
+          <p className="mt-1.5 text-[13.5px] leading-relaxed">{s.note}</p>
+          {s.lens && <div className="mt-1.5 flex items-center gap-1.5 text-[12px] text-mute dark:text-white/55"><Camera size={13} /> {s.lens}</div>}
+        </div>
+      </div>
+      <div className="grid grid-cols-2 border-t border-black/5 dark:border-white/5">
+        <Ext href={gWalk(s)} className="flex h-11 items-center justify-center gap-1.5 text-[13.5px] font-bold text-forest dark:text-emerald-300"><Navigation size={15} /> นำทาง</Ext>
+        <button onClick={onToggle} className="flex h-11 items-center justify-center gap-1.5 border-l border-black/5 text-[13.5px] font-bold text-mute dark:border-white/5 dark:text-white/60">
+          <Check size={15} /> {done ? 'ยกเลิก' : 'ถึงแล้ว'}
+        </button>
+      </div>
+    </li>
+  )
+}
