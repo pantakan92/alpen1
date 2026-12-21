@@ -15,14 +15,14 @@ export function WeatherCard({ day, compact }: { day: Day; compact?: boolean }) {
   const saver = useStore((s) => s.settings.saver)
   const { wx, loading, refresh } = useWeather(day, !saver)
   if (!wx) return null
-  const upd = wx.updated ? new Date(wx.updated).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Zurich' }) : null
+  const upd = wx.updated ? new Date(wx.updated).toLocaleString('th-TH', { day:'numeric', month:'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Zurich' }) : null
   return (
     <div className="card overflow-hidden">
       <div className="flex items-center justify-between px-4 pt-3.5">
         <div className="text-[13px] font-bold text-mute dark:text-white/60">อากาศวันที่ {day.n} · {day.dateTh}</div>
         <button onClick={refresh} className="flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold text-mute hover:bg-black/5 dark:text-white/55" aria-label="รีเฟรชพยากรณ์">
           <RefreshCw size={12} className={cx(loading && 'animate-spin')} />
-          {wx.source === 'live' ? `สด · ${upd}` : 'ค่าเฉลี่ยจากแผน'}
+          {wx.source === 'live' ? `${wx.error ? 'บันทึกไว้' : 'พยากรณ์'} · ${upd}` : 'ค่าเฉลี่ยจากแผน'}
         </button>
       </div>
       <div className={cx('grid gap-px', wx.places.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
@@ -60,7 +60,7 @@ export function WeatherCard({ day, compact }: { day: Day; compact?: boolean }) {
       </div>
       {!compact && wx.places[0]?.hourly && (
         <div className="no-scrollbar flex gap-1 overflow-x-auto border-t border-black/5 px-3 py-2.5 dark:border-white/5">
-          {wx.places[wx.places.length > 1 ? 1 : 0].hourly!.filter((_, i) => i % 2 === 0).map((h) => (
+          {wx.places[wx.places.length > 1 ? 1 : 0].hourly?.filter((_, i) => i % 2 === 0).map((h) => (
             <div key={h.t} className="flex min-w-[46px] flex-col items-center gap-0.5 text-[11px]">
               <span className="text-mute dark:text-white/50">{h.t}</span>
               <WxIcon code={h.code} size={16} />

@@ -13,3 +13,16 @@ export const SBB = 'https://www.sbb.ch/en'
 export const SNCF = 'https://www.sncf-connect.com/en-en/'
 export const METEO = 'https://www.meteoswiss.admin.ch/'
 export const tel = (n: string) => `tel:${n.replace(/\s/g, '')}`
+
+// Keep a shared endpoint between segments. Mobile browsers support three intermediate stops.
+export function walkPreviews(points: LatLng[]) {
+  const urls: string[] = []
+  const coord = (p: LatLng) => `${p.lat},${p.lng}`
+  for (let i = 0; i < points.length - 1; i += 4) {
+    const segment = points.slice(i, i + 5)
+    const via = segment.slice(1, -1).map(coord).join('|')
+    urls.push(gWalk(segment.at(-1)!) + '&origin=' + coord(segment[0]) +
+      (via ? '&waypoints=' + enc(via) : ''))
+  }
+  return urls
+}

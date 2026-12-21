@@ -1,3 +1,4 @@
+import { defaultMode, walkPlan } from '../lib/walkPlan'
 import { useMemo, useState } from 'react'
 import { LocateFixed, Navigation, Bath, Coffee, Utensils, TrainFront, Home, Flag, X, Layers, Loader2 } from 'lucide-react'
 import { DAYS } from '../data'
@@ -6,6 +7,7 @@ import { useNow } from '../lib/clock'
 import { tripStatus, todayView } from '../lib/engine'
 import { useStore } from '../lib/store'
 import { useTheme } from '../lib/theme'
+import { gHome } from '../lib/share'
 import { gWalk, gNear, gSearch } from '../lib/links'
 import { go } from '../lib/router'
 import { toast } from '../lib/bus'
@@ -69,7 +71,7 @@ export default function MapScreen() {
     const v = todayView(st.day, now, store)
     const ev = v.current ?? v.next
     const w = ev?.walkId ? st.day.walks.find((x) => x.id === ev.walkId) : undefined
-    const s = w?.stops.find((_, i) => !store.stops[`${w.id}:${i}`])
+    const s = w && walkPlan(w, defaultMode(store.settings.energy)).list.find(x => !store.stops[x.key])?.s
     return s ? { name: s.name, lat: s.lat, lng: s.lng } : null
   }, [st.day, now, store])
 
@@ -100,7 +102,7 @@ export default function MapScreen() {
     { icon: Coffee, label: 'ที่อุ่น', href: gNear('cafe', area) },
     { icon: Utensils, label: 'อาหาร', href: gNear('restaurant', area) },
     { icon: TrainFront, label: 'สถานี', href: gNear('train station', area) },
-    { icon: Home, label: 'ที่พัก', href: day || st.day ? gWalk(stayById((day ?? st.day)!.stayId)) : gSearch('Bern Aarbergergasse 26') },
+    { icon: Home, label: 'ที่พัก', href: day || st.day ? gHome(stayById((day ?? st.day)!.stayId)) : gSearch('Bern Aarbergergasse 26') },
     ...(activeDay && !store.planB[dayN] && nextTarget ? [{ icon: Flag, label: 'จุดถัดไป', href: gWalk(nextTarget) }] : []),
   ]
 

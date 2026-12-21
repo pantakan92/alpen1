@@ -1,3 +1,4 @@
+import { defaultMode, walkPlan } from '../lib/walkPlan'
 import { useEffect, useMemo, useState } from 'react'
 import { Navigation, Check, Volume2, Square, Clock, Footprints, Flag, BookOpen, MapPin, Lightbulb, RotateCcw, Camera, LocateFixed, Loader2 } from 'lucide-react'
 import { walkById, type Stop, type Importance } from '../data'
@@ -5,7 +6,7 @@ import { useStore, toggleStop, setState, setSetting } from '../lib/store'
 import { useGeo, freshFix, distance, walkMinutes, fmtDist, enableGps } from '../lib/geo'
 import { setFocusWalk } from '../components/ArrivalAgent'
 import { useTheme } from '../lib/theme'
-import { gWalk, gNear } from '../lib/links'
+import { gWalk, gNear, walkPreviews } from '../lib/links'
 import { back } from '../lib/router'
 import { toast } from '../lib/bus'
 import { canSpeak, speak, stopSpeak } from '../lib/speech'
@@ -13,11 +14,11 @@ import { PageHeader, Segmented, Section, Ext, Empty, Toggle, cx } from '../compo
 import LeafMap, { type Pin } from '../components/LeafMap'
 
 type Mode = 'express' | 'classic' | 'explorer' | 'easy'
-const MODE_INFO: Record<Mode, { label: string; text: string; keep: Importance[] }> = {
-  express: { label: 'เร็ว', text: 'เฉพาะจุดห้ามพลาด · เวลาน้อย', keep: ['must'] },
-  classic: { label: 'ตามแผน', text: 'ตามแผนที่วางไว้', keep: ['must', 'should'] },
-  explorer: { label: 'เต็มที่', text: 'ทุกจุดรวมจุดเสริม', keep: ['must', 'should', 'optional'] },
-  easy: { label: 'สบาย', text: 'สบายสำหรับคุณแม่ · จุดหลักและแวะพักบ่อย', keep: ['must'] },
+const MODE_INFO: Record<Mode, { label: string; text: string }> = {
+  express: { label: 'เร็ว', text: 'เฉพาะจุดห้ามพลาด · เวลาน้อย' },
+  classic: { label: 'ตามแผน', text: 'ตามแผนที่วางไว้' },
+  explorer: { label: 'เต็มที่', text: 'ทุกจุดรวมจุดเสริม' },
+  easy: { label: 'สบาย', text: 'สบายสำหรับคุณแม่ · จุดหลักและแวะพักบ่อย' },
 }
 const IMP: Record<Importance, { t: string; c: string }> = {
   must: { t: 'ห้ามพลาด', c: 'bg-swiss/10 text-swiss' },
@@ -30,7 +31,7 @@ export default function WalkView({ id }: { id: string }) {
   const energy = useStore((s) => s.settings.energy)
   const stops = useStore((s) => s.stops)
   const dark = useTheme()
-  const [mode, setMode] = useState<Mode>(energy === 'relax' ? 'easy' : energy === 'explorer' ? 'explorer' : 'classic')
+  const [mode, setMode] = useState<Mode>(defaultMode(energy))
   const [speaking, setSpeaking] = useState(false)
   const [focus, setFocus] = useState<{ lat: number; lng: number } | null>(null)
   const gps = useStore((s) => s.settings.gps)
@@ -43,8 +44,7 @@ export default function WalkView({ id }: { id: string }) {
 
   const list = useMemo(() => {
     if (!found) return []
-    const keep = MODE_INFO[mode].keep
-    return found.walk.stops.map((s, i) => ({ s, i, key: `${found.walk.id}:${i}` })).filter((x) => keep.includes(x.s.imp))
+    return walkPlan(found.walk, mode).list
   }, [found, mode])
 
   if (!found) {
@@ -93,7 +93,10 @@ export default function WalkView({ id }: { id: string }) {
       <div className="mx-auto max-w-xl px-4">
         <div className="-mt-6 relative z-10 card p-4">
           <Segmented<Mode> value={mode} onChange={setMode} size="sm" options={(Object.keys(MODE_INFO) as Mode[]).map((m) => ({ v: m, label: MODE_INFO[m].label }))} />
-          <div className="mt-2 text-center text-[12.5px] text-mute dark:text-white/55">{MODE_INFO[mode].text}</div>
+          <div className="mt-2 text-center text-[12.5px] text-mute dark:text-white/55">{MODE_INFO[mode].text} · เส้นเชื่อมแสดงลำดับจุด
+            {walkPreviews(list.map(x => x.s)).map((url,i,all) => (
+              <Ext key={url} href={url} className="ml-2 underline">ดูเส้นทาง Google Maps{all.length > 1 ? ' ช่วง ' + (i + 1) : ''}</Ext>
+            ))}</div>
           <div className="mt-3 grid grid-cols-4 gap-2 text-center">
             <Mini icon={Flag} k="เริ่ม" v={walk.start} />
             <Mini icon={MapPin} k="จุด" v={`${done}/${list.length}`} />
@@ -179,7 +182,7 @@ export default function WalkView({ id }: { id: string }) {
             ))}
           </div>
         </Section>
-        <p className="mt-5 px-2 text-center text-[11.5px] text-mute dark:text-white/40">เวลาเดินจากคู่มือ รวมเผื่อ {walk.totals.buffer} นาที · พิกัดบางจุดเป็นค่าประมาณ ใช้ปุ่มนำทางเพื่อความแม่นยำ</p>
+        <p className="mt-5 px-2 text-center text-[11.5px] text-mute dark:text-white/40">เวลาเดินจากคู่มือ รวมเผื่อ {walk.totals.buffer} นาที · พิกัดบางจุดเป็นค่าประมาณ ตรวจป้ายและทางเปิดจริงก่อนเดิน</p>
       </div>
     </div>
   )
@@ -273,7 +276,7 @@ function StopCard({ id, n, s, done, next, onToggle, onFocus }: { id: string; n: 
         </div>
       </div>
       <div className="grid grid-cols-2 border-t border-black/5 dark:border-white/5">
-        <Ext href={gWalk(s)} className="flex h-11 items-center justify-center gap-1.5 text-[13.5px] font-bold text-forest dark:text-emerald-300"><Navigation size={15} /> นำทาง</Ext>
+        <Ext href={gWalk(s)} className="flex h-11 items-center justify-center gap-1.5 text-[13.5px] font-bold text-forest dark:text-emerald-300"><Navigation size={15} /> เดินจากตำแหน่งจริง</Ext>
         <button onClick={onToggle} className="flex h-11 items-center justify-center gap-1.5 border-l border-black/5 text-[13.5px] font-bold text-mute dark:border-white/5 dark:text-white/60">
           <Check size={15} /> {done ? 'ยกเลิก' : 'ถึงแล้ว'}
         </button>

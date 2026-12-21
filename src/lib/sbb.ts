@@ -63,7 +63,8 @@ export function parseConn(raw: unknown): LiveConn | null {
   const progPlatform = str(prog?.platform)
   const platform = progPlatform ?? plannedPlatform
   const to = obj(c.to)
-  const arr = parseTime(to?.arrival, to?.arrivalTimestamp)
+  const arrival = obj(to?.prognosis)
+  const arr = parseTime(arrival?.arrival) ?? parseTime(to?.arrival, to?.arrivalTimestamp)
   // first vehicle section gives the line name
   let line = ''
   const sections = Array.isArray(c.sections) ? c.sections : []

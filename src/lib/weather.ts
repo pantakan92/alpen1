@@ -53,6 +53,7 @@ export async function fetchWeather(day: Day, force = false): Promise<WeatherResu
   const key = CACHE + day.date
   try {
     const cached = JSON.parse(localStorage.getItem(key) || 'null') as WeatherResult | null
+    if (cached && !navigator.onLine) return { ...cached, error: 'ออฟไลน์' }
     if (cached && !force && cached.updated && Date.now() - cached.updated < TTL) return cached
   } catch {
     /* ignore */
@@ -84,9 +85,9 @@ export async function fetchWeather(day: Day, force = false): Promise<WeatherResu
         .map((tm, k) => ({ t: tm.slice(11, 16), temp: Math.round(j.hourly.temperature_2m[k]), code: j.hourly.weather_code[k], cloud: j.hourly.cloud_cover[k], wind: Math.round(j.hourly.wind_speed_10m[k]) }))
         .filter((h) => h.t >= '07:00' && h.t <= '20:00'),
     }))
-    if (places.some((p) => Number.isNaN(p.hi))) throw new Error('ยังไม่มีพยากรณ์ของวันนี้')
+    if (!places.length || places.length !== day.weather.length || places.some(p => !Number.isFinite(p.hi) || !Number.isFinite(p.lo))) throw new Error('ยังไม่มีพยากรณ์ของวันนี้')
     const out: WeatherResult = { source: 'live', updated: Date.now(), places }
-    localStorage.setItem(key, JSON.stringify(out))
+    try { localStorage.setItem(key, JSON.stringify(out)) } catch { /* still use the network result */ }
     return out
   } catch (e) {
     try {

@@ -59,7 +59,7 @@ export function timedEvents(day: Day, st?: PlanState): TimedEvent[] {
   const pb = st?.planB?.[day.n]
   if (pb) {
     const ev = planBEvents(day, pb)
-    if (ev.length) return ev
+    if (ev.length) return applyAdjust(ev, st?.adjust?.[day.n])
   }
   const base = baseEvents(day)
   return st?.adjust?.[day.n]?.length ? applyAdjust(base, st.adjust[day.n]) : base
@@ -119,7 +119,7 @@ export function todayView(day: Day, now: number, st: Pick<State, 'done' | 'board
       continue
     }
     if (ev.depart) {
-      if (now >= ev.s) confirm = ev
+      if (now >= ev.s && now < ev.e && now - ev.s < 15 * 60000) confirm = ev
       if (now >= ev.e) past.add(ev.id) // elapsed timetable, not a confirmed boarding
     } else if (now >= ev.e) past.add(ev.id)
   }

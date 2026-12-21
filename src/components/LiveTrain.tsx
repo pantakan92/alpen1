@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useRef, useCallback, useEffect, useState } from 'react'
 import { TrainFront, RefreshCw, Loader2, AlertTriangle, WifiOff } from 'lucide-react'
 import { fetchConnections, findPlanned, zDateTime, REASON_TH, type LiveResult, type LiveConn } from '../lib/sbb'
 import { fmtClock } from '../lib/time'
 import { useStore } from '../lib/store'
-import { nowMs } from '../lib/clock'
+import { boardingBuffer, usableService } from '../lib/service'
+import { nowMs, useNow } from '../lib/clock'
+import { useGeoWhen, freshFix, placeCoord, walkMinutes, distance } from '../lib/geo'
 import { cx } from './ui'
 
 interface Props {
@@ -24,6 +26,14 @@ interface Props {
 /** Small live-departure panel. Never blocks the planned timetable: on any failure it says so and stays quiet. */
 export default function LiveTrain({ from, to, planned, mode = 'status', auto = false, className, onPick, pickLabel = 'ขึ้นรอบนี้' }: Props) {
   const simulated = useStore((s) => s.sim.on)
+  const clock = useNow(10)
+  const gps = useStore(s => s.settings.gps)
+  const relaxed = useStore(s => s.settings.energy === 'relax')
+  const { fix } = useGeoWhen(mode === 'next' && gps && !simulated)
+  const station = placeCoord(from)
+  const meters = station && freshFix(fix) ? distance(fix, station) : 0
+  const walk = meters > 60 && meters <= 3000 ? walkMinutes(meters, relaxed) : 0
+  const request = useRef(0)
   const future = planned - Date.now() > 90 * 60000 || simulated
   const [res, setRes] = useState<LiveResult | null>(null)
   const [busy, setBusy] = useState(false)
@@ -31,27 +41,30 @@ export default function LiveTrain({ from, to, planned, mode = 'status', auto = f
 
   const load = useCallback(
     async (force = false) => {
+      const id = ++request.current
       setBusy(true)
-      const base = mode === 'next' ? Math.max(nowMs(), planned) : planned - 2 * 60000
+      const base = mode === 'next' ? Math.max(nowMs() + boardingBuffer + walk * 60000, planned) : planned - 2 * 60000
       const { date, time } = zDateTime(base)
       const r = await fetchConnections(from, to, date, time, force)
+      if (request.current !== id) return
       setRes(r)
       setBusy(false)
     },
-    [from, to, planned, mode],
+    [from, to, planned, mode, walk],
   )
 
   useEffect(() => {
+    setRes(null)
     if (!asked) return
     void load()
     if (!auto) return
     // refresh every 2 min while the page is visible and the train is within ~90 min
     const id = setInterval(() => {
       const near = Math.abs(planned - nowMs()) < 90 * 60000
-      if (near && document.visibilityState === 'visible') void load(true)
+      if ((near || mode === 'next') && document.visibilityState === 'visible') void load(true)
     }, 120_000)
     return () => clearInterval(id)
-  }, [asked, auto, load, planned])
+  }, [asked, auto, load, planned, mode])
 
   if (!asked) {
     return (
@@ -87,12 +100,12 @@ export default function LiveTrain({ from, to, planned, mode = 'status', auto = f
   const stamp = <span className="text-[10.5px] opacity-60">{future ? "ตารางล่วงหน้า · ไม่ใช่สถานะสด" : "transport.opendata.ch · ตรวจป้าย SBB"} · ดึงข้อมูล {fmtClock(res.at)}</span>
 
   if (mode === 'next') {
-    const list = res.list.filter((c) => c.dep >= nowMs() - 60000).slice(0, 3)
+    const list = res.list.filter((c) => usableService(c, clock + walk * 60000, planned)).slice(0, 3)
     return (
       <div className={cx(wrap, 'bg-white/70 dark:bg-white/5')}>
-        <div className="flex items-center gap-2 font-bold"><TrainFront size={14} /> รอบถัดไปจากตาราง {from} → {to}{refresh}</div>
+        <div className="flex items-center gap-2 font-bold"><TrainFront size={14} /> เผื่อขึ้นรถ 5 นาที · {walk ? `เดินประมาณ ${walk} นาที` : 'ตรวจเวลาเดินเพิ่ม'} · {from} → {to}{refresh}</div>
         {list.length === 0 ? (
-          <div className="mt-1 text-mute dark:text-white/55">ไม่พบรอบในช่วงนี้ · ลองเปิด SBB</div>
+          <div className="mt-1 text-mute dark:text-white/55">ไม่พบรอบวันนี้ที่เผื่อขึ้นรถ 5 นาที · ตรวจ SBB หรือใช้แผนสำรอง</div>
         ) : (
           <ul className="mt-1 space-y-1">
             {list.map((c) => <NextRow key={c.dep} c={c} onPick={onPick} pickLabel={pickLabel} />)}
