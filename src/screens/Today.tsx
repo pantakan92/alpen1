@@ -1,3 +1,4 @@
+import { Guided, OfflineCheck, SpareTime } from '../components/Field'
 import { defaultMode, walkPlan } from '../lib/walkPlan'
 import { useMemo, useState } from 'react'
 import {
@@ -101,6 +102,7 @@ function PreTrip({ now, daysToGo, zDate }: { now: number; daysToGo: number; zDat
         </div>
 
         <CalendarCard className="mt-3" />
+        <OfflineCheck/>
 
         {nightKey && (
           <Section title="คืนนี้ก่อนนอน" kicker="Night checklist">
@@ -433,6 +435,7 @@ function ConfirmCard({ day, ev }: { day: Day; ev: TimedEvent }) {
 
 function NowCard({ day, v, now }: { day: Day; v: ReturnType<typeof todayView>; now: number }) {
   const energy = useStore(s => s.settings.energy)
+  const guidance = useStore(s=>s.settings.guidance) ?? 'normal'
   const [showSteps, setShowSteps] = useState(true)
   const ev = v.current
   const board = useStore((s) => (ev ? s.board[ev.id] : undefined))
@@ -492,7 +495,9 @@ function NowCard({ day, v, now }: { day: Day; v: ReturnType<typeof todayView>; n
 
         {!travelling && !inConfirm && <TargetBlock day={day} v={v} now={now} />}
 
-        {ev.steps && ev.steps.length > 0 && (
+         {guidance==='guided' && <Guided ev={ev}/>}
+        {walk && !ev.depart && <SpareTime walk={walk} now={now} deadline={Math.min(ev.e,v.target?.leaveAt??ev.e,ev.leaveBy?zEpoch(day.date,ev.leaveBy):ev.e)}/>}
+        {guidance==='normal' && ev.steps && ev.steps.length > 0 && (
           <div className="mt-4">
             <button onClick={() => setShowSteps((x) => !x)} className="flex w-full items-center justify-between text-[13px] font-bold text-mute dark:text-white/55">
               ทำทีละขั้น ({ev.steps.length}) <ChevronRight size={16} className={cx('transition-transform', showSteps && 'rotate-90')} />
@@ -792,7 +797,7 @@ function QuickActions({ day, v }: { day: Day; v: ReturnType<typeof todayView> })
   const navTarget = walk && walkPlan(walk, defaultMode(state.settings.energy)).list.find(x => !state.stops[x.key])?.s
   const station = placeCoord(transit?.from)
   const items = [
-    { icon: Navigation, label: 'นำทาง', href: navTarget ? gWalk(navTarget) : station ? gWalk(station) : transit?.from ? gSearch(transit.from + ' station') : gHome(stay), sub: navTarget?.name ?? transit?.from },
+    { icon: Navigation, label: 'นำทาง', href: navTarget ? navTarget.liftUrl??gWalk(navTarget) : station ? gWalk(station) : transit?.from ? gSearch(transit.from + ' station') : gHome(stay), sub: navTarget?.name ?? transit?.from },
     { icon: TrainFront, label: 'เช็กรถ', href: transit?.from && transit?.to ? gTransit(transit.from, transit.to) : SBB },
     { icon: Ticket, label: 'ตั๋ว/พาส', onClick: () => (day.showThis ? open({ kind: 'show', text: day.showThis, title: 'ยื่นให้พนักงาน' }) : go('kit/pass')) },
     { icon: Home, label: 'กลับที่พัก', href: gHome(stay) },

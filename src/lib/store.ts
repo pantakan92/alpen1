@@ -51,6 +51,7 @@ export type Adjust =
 export interface State {
   v: 1
   settings: {
+    guidance?: 'guided' | 'normal' | 'independent'
     energy: Energy
     theme: Theme
     large: boolean

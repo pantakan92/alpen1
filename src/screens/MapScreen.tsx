@@ -15,6 +15,7 @@ import LeafMap, { type Pin } from '../components/LeafMap'
 import { Ext, cx } from '../components/ui'
 
 interface Sel {
+  liftUrl?: string
   title: string
   sub: string
   lat: number
@@ -47,7 +48,7 @@ export default function MapScreen() {
           if (seen.has(k)) return
           seen.add(k)
           const done = store.stops[`${w.id}:${i}`]
-          out.push({ id: `${w.id}:${i}`, lat: s.lat, lng: s.lng, label: s.name, text: done ? '✓' : '•', tone: done ? 'done' : s.imp === 'must' ? 'red' : 'forest', onClick: () => setSel({ title: s.name, sub: `${w.title} · ${s.note}`, lat: s.lat, lng: s.lng, walkId: w.id }) })
+          out.push({ id: `${w.id}:${i}`, lat: s.lat, lng: s.lng, label: s.name, text: done ? '✓' : '•', tone: done ? 'done' : s.imp === 'must' ? 'red' : 'forest', onClick: () => setSel({ liftUrl:s.liftUrl, title: s.name, sub: `${w.title} · ${s.note}`, lat: s.lat, lng: s.lng, walkId: w.id }) })
         }),
       )
     }
@@ -72,7 +73,7 @@ export default function MapScreen() {
     const ev = v.current ?? v.next
     const w = ev?.walkId ? st.day.walks.find((x) => x.id === ev.walkId) : undefined
     const s = w && walkPlan(w, defaultMode(store.settings.energy)).list.find(x => !store.stops[x.key])?.s
-    return s ? { name: s.name, lat: s.lat, lng: s.lng } : null
+    return s ? { liftUrl:s.liftUrl, name: s.name, lat: s.lat, lng: s.lng } : null
   }, [st.day, now, store])
 
   const locate = () => {
@@ -103,7 +104,7 @@ export default function MapScreen() {
     { icon: Utensils, label: 'อาหาร', href: gNear('restaurant', area) },
     { icon: TrainFront, label: 'สถานี', href: gNear('train station', area) },
     { icon: Home, label: 'ที่พัก', href: day || st.day ? gHome(stayById((day ?? st.day)!.stayId)) : gSearch('Bern Aarbergergasse 26') },
-    ...(activeDay && !store.planB[dayN] && nextTarget ? [{ icon: Flag, label: 'จุดถัดไป', href: gWalk(nextTarget) }] : []),
+    ...(activeDay && !store.planB[dayN] && nextTarget ? [{ icon: Flag, label: nextTarget.liftUrl?'กระเช้า':'จุดถัดไป', href: nextTarget.liftUrl??gWalk(nextTarget) }] : []),
   ]
 
   return (
@@ -159,7 +160,7 @@ export default function MapScreen() {
               <button onClick={() => setSel(null)} className="grid h-9 w-9 place-items-center rounded-full bg-black/5 dark:bg-white/10" aria-label="ปิด"><X size={17} /></button>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <Ext href={gWalk(sel)} className="btn btn-primary h-11 text-[14px]"><Navigation size={16} /> นำทาง</Ext>
+              <Ext href={sel.liftUrl??gWalk(sel)} className="btn btn-primary h-11 text-[14px]"><Navigation size={16} /> นำทาง</Ext>
               {sel.walkId ? (
                 <button className="btn btn-soft h-11 text-[14px]" onClick={() => go(`walk/${sel.walkId}`)}>ดูทัวร์เดิน</button>
               ) : (

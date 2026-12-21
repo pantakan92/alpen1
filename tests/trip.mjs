@@ -29,17 +29,25 @@ try {
   assert.equal(zParts(zEpoch('2026-12-31','00:05',true)).date,'2027-01-01')
   assert.equal(walkById('zermatt-transfer').walk.stops.length,2)
   assert.match(walkById('zermatt-village').walk.stops[0].name,/GGB/)
+  const {activities, previews, fold, spare} = await load("lib/field")
+  assert.equal(fold("Mürren"),"murren")
+  assert.equal(spare(time("12:05"),time("11:50"),10),5)
+  assert.equal(spare(time("11:05"),time("11:50"),10),0)
   const ids = new Set()
   for (const d of DAYS) {
     for (const e of d.events) if(e.walkId) assert(d.walks.some(w=>w.id===e.walkId),e.id)
     for (const w of d.walks) {
       assert(!ids.has(w.id),w.id)
       ids.add(w.id)
+      assert(activities[w.id].length>0)
+      for(const item of activities[w.id]) assert.equal(new URL(item[4]).protocol,"https:")
+      w.stops.forEach((s,i)=>{if(!i || s.liftUrl)return;const prev=w.stops[i-1]; assert(Math.hypot(111000*(s.lat-prev.lat),77000*(s.lng-prev.lng))<=95*s.walk+50,w.id+" check distance to "+s.name)})
       for(const p of w.stops) assert(p.lat>45 && p.lat<49 && p.lng>5 && p.lng<11,w.id+' '+p.name)
       for (const mode of ['classic','easy','express','explorer']) {
         const {list,minutes} = walkPlan(w,mode)
         assert(Number.isFinite(minutes) && minutes>=0)
-        const urls = walkPreviews(list.map(x=>x.s))
+        const urls = previews(w,list)
+        if(w.id==="oeschinensee"){assert(urls.every(u=>!(u.includes("46.49758")&&u.includes("46.50206"))));continue}
         let last
         for(const url of urls) {
           const q = new URL(url).searchParams

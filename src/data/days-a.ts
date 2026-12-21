@@ -579,7 +579,7 @@ export const DAY2: Day = {
         tip: 'เดินช้า ๆ ในตรอกแล้วจบที่ Kirchbrücke',
       },
       extras: [
-        { name: 'Matterhorn Museum', meta: '1 ชม. · ~CHF 12 · ถามสิทธิ์พาส' },
+        { name: 'Matterhorn Museum', meta: '1 ชม. · CHF 12 · Swiss Travel Pass ฟรี · 15:00–18:00' },
         { name: 'ลานสเก็ตกลางหมู่บ้าน', meta: '1 ชม. · ฟรี (เช่ารองเท้าเพิ่ม)' },
       ],
     },
@@ -1187,11 +1187,11 @@ export const DAY4: Day = {
       area: 'Oeschinensee',
       stops: [
         { name: 'สถานีกระเช้าล่าง', lat: 46.49758, lng: 7.68277, at: '10:15', walk: 0, stay: 5, imp: 'must', note: 'ซื้อตั๋วไป-กลับ (พาสลด 50%) สวมแผ่นกันลื่น' },
-        { name: 'สถานีบน · Bergstübli', lat: 46.50206, lng: 7.69701, at: '10:30', walk: 10, stay: 5, imp: 'must', note: 'กระเช้า 8–10 นาที · ดูแผนที่ เลือกทาง C ที่ประกาศเปิด · จุดรอคุณแม่ (09:00–16:30)' },
+        { name: 'สถานีบน · Bergstübli', liftUrl: 'https://www.oeschinensee.ch/en/reservation/', lat: 46.50206, lng: 7.69701, at: '10:30', walk: 10, stay: 5, imp: 'must', note: 'กระเช้า 8–10 นาที · ดูแผนที่ เลือกทาง C ที่ประกาศเปิด · จุดรอคุณแม่ (09:00–16:30)' },
         { name: 'Bergrestaurant Oeschinensee', lat: 46.49822, lng: 7.71279, at: '11:05', walk: 30, stay: 25, imp: 'must', note: 'เดินทาง C ~25–35 นาที · ร้าน self-service 09:30–16:00' },
         { name: 'ลานริมฝั่ง', lat: 46.49754, lng: 7.71404, at: '11:34', walk: 4, stay: 20, imp: 'must', note: 'ใช้ลานที่เปิดเท่านั้น ห้ามเดินลงบนแผ่นน้ำแข็ง', lens: '16–35mm' },
         { name: 'สถานีบน (ขากลับ)', lat: 46.50206, lng: 7.69701, at: '12:34', walk: 40, stay: 5, imp: 'must', note: 'เดินกลับขึ้นเนินตามป้าย ออกจากริมทะเลสาบไม่เกิน 13:00' },
-        { name: 'สถานีล่าง', lat: 46.49758, lng: 7.68277, at: '12:49', walk: 10, stay: 0, imp: 'must', note: 'ลงกระเช้าแล้วเดินย้อนทางเช้า' },
+        { name: 'สถานีล่าง', liftUrl: 'https://www.oeschinensee.ch/en/reservation/', lat: 46.49758, lng: 7.68277, at: '12:49', walk: 10, stay: 0, imp: 'must', note: 'ลงกระเช้าแล้วเดินย้อนทางเช้า' },
         { name: 'Kandersteg Bahnhof · บัส 230', ...KANDERSTEG_STN, at: '13:11', walk: 22, stay: 0, imp: 'must', note: 'นัด 14:40 · บัส 14:58 ตรวจว่าจอด Blausee BE' },
       ],
       story: {

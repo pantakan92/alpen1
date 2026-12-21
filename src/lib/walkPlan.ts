@@ -10,5 +10,5 @@ export function walkPlan(walk: Walk, mode: Mode) {
     .filter(({s}) => mode === 'explorer' || s.imp === 'must'
       || (mode === 'classic' && s.imp === 'should')
       || (mode === 'easy' && /พัก|อุ่น|ห้องน้ำ/.test(s.name)))
-  return { list, minutes: list.reduce((a, x) => a + x.s.walk, 0) }
+  return { list, minutes: list.reduce((a, x) => a + (x.s.liftUrl ? 0 : x.s.walk), 0) }
 }

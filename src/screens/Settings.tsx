@@ -1,3 +1,4 @@
+import { OfflineCheck } from '../components/Field'
 import { useRef, useState } from 'react'
 import { Download, Upload, RotateCcw, Bell, Moon, Type, BatteryLow, Bot, Phone, FlaskConical, Info, Share2, Eye, EyeOff, Smartphone, LocateFixed, Volume2, Globe, MapPinned, ExternalLink } from 'lucide-react'
 import { PHOTO_CREDITS } from '../data/places'
@@ -75,6 +76,10 @@ export default function SettingsView() {
           </div>
         </Section>
 
+        <Section title="คำแนะนำระหว่างเที่ยว" kicker="Today">
+          <Segmented<'guided'|'normal'|'independent'> value={s.guidance??'normal'} onChange={v=>setSetting('guidance',v)} options={[{v:'guided',label:'ทีละขั้น'},{v:'normal',label:'มาตรฐาน'},{v:'independent',label:'ย่อ'}]}/>
+          <OfflineCheck/>
+        </Section>
         <Section title="การแสดงผล">
           <div className="card divide-y divide-black/5 dark:divide-white/5">
             <div className="p-4">

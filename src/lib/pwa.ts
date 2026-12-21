@@ -4,7 +4,17 @@ export function registerSW() {
   if (location.protocol !== 'https:' && location.hostname !== 'localhost') return
   if (inFrame) return
   import('virtual:pwa-register')
-    .then(({ registerSW }) => registerSW({ immediate: true }))
+    .then(({ registerSW }) => registerSW({
+      immediate: true,
+      onRegisteredSW(_, registration) {
+        if (!registration) return
+        const check = () => {
+          if (!document.hidden && navigator.onLine) void registration.update().catch(() => {})
+        }
+        window.addEventListener('online', check)
+        document.addEventListener('visibilitychange', check)
+      },
+    }))
     .catch(() => {
       /* sandboxed / unsupported: app still works online */
     })

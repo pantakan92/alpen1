@@ -20,6 +20,7 @@ export interface LatLng {
 }
 
 export interface Stop extends LatLng {
+  liftUrl?: string
   name: string
   /** planned arrival HH:MM (Europe/Zurich) */
   at: string

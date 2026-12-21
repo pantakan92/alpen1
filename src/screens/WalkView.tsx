@@ -1,3 +1,5 @@
+import { Activities } from '../components/Field'
+import { previews } from '../lib/field'
 import { defaultMode, walkPlan } from '../lib/walkPlan'
 import { useEffect, useMemo, useState } from 'react'
 import { Navigation, Check, Volume2, Square, Clock, Footprints, Flag, BookOpen, MapPin, Lightbulb, RotateCcw, Camera, LocateFixed, Loader2 } from 'lucide-react'
@@ -6,7 +8,7 @@ import { useStore, toggleStop, setState, setSetting } from '../lib/store'
 import { useGeo, freshFix, distance, walkMinutes, fmtDist, enableGps } from '../lib/geo'
 import { setFocusWalk } from '../components/ArrivalAgent'
 import { useTheme } from '../lib/theme'
-import { gWalk, gNear, walkPreviews } from '../lib/links'
+import { gWalk, gNear, gSearch } from '../lib/links'
 import { back } from '../lib/router'
 import { toast } from '../lib/bus'
 import { canSpeak, speak, stopSpeak } from '../lib/speech'
@@ -58,7 +60,7 @@ export default function WalkView({ id }: { id: string }) {
   const { walk, day } = found
   const nextIdx = list.findIndex((x) => !stops[x.key])
   const done = list.filter((x) => stops[x.key]).length
-  const walkMin = list.reduce((a, x) => a + x.s.walk, 0)
+  const walkMin = walkPlan(walk,mode).minutes
   const stayMin = list.reduce((a, x) => a + x.s.stay, 0)
 
   const pins: Pin[] = list.map((x, k) => ({
@@ -94,7 +96,7 @@ export default function WalkView({ id }: { id: string }) {
         <div className="-mt-6 relative z-10 card p-4">
           <Segmented<Mode> value={mode} onChange={setMode} size="sm" options={(Object.keys(MODE_INFO) as Mode[]).map((m) => ({ v: m, label: MODE_INFO[m].label }))} />
           <div className="mt-2 text-center text-[12.5px] text-mute dark:text-white/55">{MODE_INFO[mode].text} · เส้นเชื่อมแสดงลำดับจุด
-            {walkPreviews(list.map(x => x.s)).map((url,i,all) => (
+            {previews(walk,list).map((url,i,all) => (
               <Ext key={url} href={url} className="ml-2 underline">ดูเส้นทาง Google Maps{all.length > 1 ? ' ช่วง ' + (i + 1) : ''}</Ext>
             ))}</div>
           <div className="mt-3 grid grid-cols-4 gap-2 text-center">
@@ -103,7 +105,7 @@ export default function WalkView({ id }: { id: string }) {
             <Mini icon={Footprints} k="เดิน" v={`${walkMin}′`} />
             <Mini icon={Clock} k="แวะ" v={`${stayMin}′`} />
           </div>
-          <GpsBar next={nextIdx >= 0 ? list[nextIdx].s : undefined} relaxed={mode === 'easy' || energy === 'relax'} />
+          {list[nextIdx]?.s.liftUrl ? <p className="mt-2 text-sm">ช่วงถัดไปใช้กระเช้า ตรวจสถานะกับเจ้าหน้าที่ก่อนขึ้น</p> : <GpsBar next={nextIdx >= 0 ? list[nextIdx].s : undefined} relaxed={mode === 'easy' || energy === 'relax'} />}
           {mode === 'easy' && (
             <div className="mt-3 rounded-xl bg-glacier/70 px-3 py-2 text-[12.5px] dark:bg-white/5">คุณแม่: {day.mom.walking} · พักได้ที่ {day.mom.wait}</div>
           )}
@@ -132,6 +134,7 @@ export default function WalkView({ id }: { id: string }) {
             {list.map((x, k) => (
               <StopCard
                 key={x.key}
+                lift={!!x.s.liftUrl}
                 id={`stop-${x.key}`}
                 n={k + 1}
                 s={x.s}
@@ -162,13 +165,14 @@ export default function WalkView({ id }: { id: string }) {
           </Section>
         )}
 
+        <Activities w={walk}/>
         {walk.extras && walk.extras.length > 0 && (
           <Section title="จุดเสริมใกล้ ๆ">
             <div className="card divide-y divide-black/5 dark:divide-white/5">
               {walk.extras.map((e) => (
                 <div key={e.name} className="px-4 py-3">
                   <div className="text-[14.5px] font-bold">{e.name}</div>
-                  <div className="text-[12.5px] text-mute dark:text-white/55">{e.meta}</div>
+                  <div className="text-[12.5px] text-mute dark:text-white/55">งบและเวลาเดิม · {e.meta} · <Ext className="underline" href={gSearch(e.name+' '+walk.area)}>ค้นหาตำแหน่ง</Ext></div>
                 </div>
               ))}
             </div>
@@ -255,7 +259,7 @@ function Mini({ icon: I, k, v }: { icon: typeof Clock; k: string; v: string }) {
   )
 }
 
-function StopCard({ id, n, s, done, next, onToggle, onFocus }: { id: string; n: number; s: Stop; done: boolean; next: boolean; onToggle: () => void; onFocus: () => void }) {
+function StopCard({ lift, id, n, s, done, next, onToggle, onFocus }: { lift:boolean; id: string; n: number; s: Stop; done: boolean; next: boolean; onToggle: () => void; onFocus: () => void }) {
   return (
     <li id={id} className={cx('card overflow-hidden transition-all', next && 'ring-2 ring-gold', done && 'opacity-70')}>
       <div className="flex gap-3 p-4">
@@ -269,14 +273,14 @@ function StopCard({ id, n, s, done, next, onToggle, onFocus }: { id: string; n: 
             {next && <span className="rounded-full bg-gold px-2 py-0.5 text-[10.5px] font-bold text-white">จุดถัดไป</span>}
           </div>
           <div className="mt-0.5 text-[12.5px] text-mute dark:text-white/55">
-            ถึง ~{s.at} · เดิน {s.walk}′ · แวะ {s.stay}′
+            ถึง ~{s.at} · {lift?'กระเช้า':'เดิน'} {s.walk}′ · แวะ {s.stay}′
           </div>
           <p className="mt-1.5 text-[13.5px] leading-relaxed">{s.note}</p>
           {s.lens && <div className="mt-1.5 flex items-center gap-1.5 text-[12px] text-mute dark:text-white/55"><Camera size={13} /> {s.lens}</div>}
         </div>
       </div>
       <div className="grid grid-cols-2 border-t border-black/5 dark:border-white/5">
-        <Ext href={gWalk(s)} className="flex h-11 items-center justify-center gap-1.5 text-[13.5px] font-bold text-forest dark:text-emerald-300"><Navigation size={15} /> เดินจากตำแหน่งจริง</Ext>
+        <Ext href={s.liftUrl??gWalk(s)} className="flex h-11 items-center justify-center gap-1.5 text-[13.5px] font-bold text-forest dark:text-emerald-300"><Navigation size={15} /> {lift?'ตรวจรอบกระเช้า':'เดินจากตำแหน่งจริง'}</Ext>
         <button onClick={onToggle} className="flex h-11 items-center justify-center gap-1.5 border-l border-black/5 text-[13.5px] font-bold text-mute dark:border-white/5 dark:text-white/60">
           <Check size={15} /> {done ? 'ยกเลิก' : 'ถึงแล้ว'}
         </button>

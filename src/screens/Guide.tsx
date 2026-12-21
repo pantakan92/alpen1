@@ -1,3 +1,4 @@
+import { Explore } from '../components/Field'
 import { useState } from 'react'
 import { Volume2, Square, BookOpen, ChevronRight, AlertTriangle, Camera, Thermometer, ShieldCheck, PartyPopper, Grid3X3, ShoppingBasket, Gift, CalendarDays, Lightbulb } from 'lucide-react'
 import { DAYS } from '../data'
@@ -10,8 +11,9 @@ import { useRoute, go } from '../lib/router'
 import { toast, open } from '../lib/bus'
 import { PageHeader, Section, Photo, cx } from '../components/ui'
 
-type Tab = 'stories' | 'food' | 'talk' | 'fun' | 'photo' | 'safe'
+type Tab = 'explore' | 'stories' | 'food' | 'talk' | 'fun' | 'photo' | 'safe'
 const TABS: { v: Tab; label: string }[] = [
+  { v: 'explore', label: 'ค้นหาและกิจกรรม' },
   { v: 'stories', label: 'เรื่องเล่า' },
   { v: 'food', label: 'กิน & ช้อป' },
   { v: 'talk', label: 'ภาษา & ป้าย' },
@@ -36,6 +38,7 @@ export default function Guide() {
         </div>
       </div>
       <div className="mx-auto max-w-xl px-4">
+        {tab === 'explore' && <Explore />}
         {tab === 'stories' && <Stories />}
         {tab === 'food' && <Food />}
         {tab === 'talk' && <Talk />}
