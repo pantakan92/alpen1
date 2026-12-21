@@ -10,6 +10,12 @@ import { open, toast, confirmAsk } from '../lib/bus'
 import { PageHeader, Section, Segmented, Toggle, Ext } from '../components/ui'
 import CalendarCard from '../components/CalendarCard'
 
+const OR_PRESETS = [
+  { id: 'meta/muse-ember-1.1', label: 'Muse Ember 1.1' },
+  { id: 'meta/muse-ember-1.1:free', label: 'Ember 1.1 (ฟรี)' },
+  { id: 'openrouter/auto', label: 'Auto' },
+]
+
 export default function SettingsView() {
   const s = useStore((x) => x.settings)
   const sim = useStore((x) => x.sim.on)
@@ -127,9 +133,14 @@ export default function SettingsView() {
                 <>
                   <KeyInput value={s.orKey} placeholder="sk-or-…" show={showKey} onShow={() => setShowKey((x) => !x)} onChange={(v) => setSetting('orKey', v)} />
                   <label className="mt-3 block text-[13px] font-bold">โมเดล</label>
-                  <input value={s.orModel} onChange={(e) => setSetting('orModel', e.target.value.trim())} spellCheck={false} autoCapitalize="off" placeholder="openrouter/auto" className="mt-1 h-11 w-full rounded-xl border border-black/10 bg-white px-3.5 font-mono text-[14px] outline-none focus:border-forest dark:border-white/10 dark:bg-night-2" />
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {OR_PRESETS.map((m) => (
+                      <button key={m.id} type="button" onClick={() => setSetting('orModel', m.id)} className={`rounded-full border px-3 py-1.5 text-[12.5px] font-bold ${s.orModel === m.id ? 'border-forest bg-forest text-white' : 'border-black/10 text-mute dark:border-white/10 dark:text-white/65'}`}>{m.label}</button>
+                    ))}
+                  </div>
+                  <input value={s.orModel} onChange={(e) => setSetting('orModel', e.target.value.trim())} spellCheck={false} autoCapitalize="off" placeholder="meta/muse-ember-1.1" className="mt-2 h-11 w-full rounded-xl border border-black/10 bg-white px-3.5 font-mono text-[14px] outline-none focus:border-forest dark:border-white/10 dark:bg-night-2" />
                   <p className="mt-2 text-[12px] leading-relaxed text-mute dark:text-white/55">
-                    สร้าง key และเติมเครดิตที่ openrouter.ai · ใส่ชื่อโมเดลตามที่หน้า Models แสดง (เช่น <span className="font-mono">openrouter/auto</span> ให้ระบบเลือกให้) ·{' '}
+                    สร้าง key และเติมเครดิตที่ openrouter.ai · ใส่ชื่อโมเดลตามที่หน้า Models แสดง (เลือกจากปุ่มด้านบน หรือพิมพ์ชื่อเอง เปลี่ยนได้ทุกเมื่อ) ·{' '}
                     <Ext href="https://openrouter.ai/models" className="inline-flex items-center gap-0.5 font-bold text-forest dark:text-emerald-300">ดูรายชื่อโมเดล <ExternalLink size={12} /></Ext>
                   </p>
                 </>
