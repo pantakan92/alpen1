@@ -1,3 +1,4 @@
+import { defaultMode, walkPlan } from '../lib/walkPlan'
 import { useState } from 'react'
 import {
   Footprints, ChevronRight, Utensils, Camera, Navigation, AlertTriangle, Sparkles, Armchair, Lightbulb, Clock, Sunrise, Sunset, Moon,
@@ -9,7 +10,8 @@ import { PLAN_B } from '../data/planb'
 import { NIGHT_CHECK } from '../data/reference'
 import { timedEvents } from '../lib/engine'
 import { useStore, toggleCheck, setPlanB } from '../lib/store'
-import { gSearch, gWalk } from '../lib/links'
+import { gHome } from '../lib/share'
+import { gSearch } from '../lib/links'
 import { go, back } from '../lib/router'
 import { open, toast } from '../lib/bus'
 import { WeatherCard } from '../components/Weather'
@@ -244,11 +246,13 @@ function PlanTab({ day }: { day: Day }) {
 }
 
 function WalkTab({ day }: { day: Day }) {
+  const energy = useStore((s) => s.settings.energy)
   const stops = useStore((s) => s.stops)
   return (
     <div className="mt-3 space-y-3">
       {day.walks.map((w) => {
-        const doneN = w.stops.filter((_, i) => stops[`${w.id}:${i}`]).length
+        const { list, minutes } = walkPlan(w, defaultMode(energy))
+        const doneN = list.filter(x => stops[x.key]).length
         return (
           <button key={w.id} onClick={() => go(`walk/${w.id}`)} className="card block w-full p-4 text-left active:scale-[0.99] transition-transform">
             <div className="flex items-start gap-3">
@@ -258,9 +262,9 @@ function WalkTab({ day }: { day: Day }) {
                 <div className="text-[13px] text-mute dark:text-white/55">{w.subtitle}</div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   <span className="chip">เริ่ม {w.start}</span>
-                  <span className="chip">{w.stops.length} จุด</span>
-                  <span className="chip">เดิน {w.totals.walk}′</span>
-                  {doneN > 0 && <span className="chip !bg-emerald-500/15 !text-emerald-700 dark:!text-emerald-300"><CheckCircle2 size={12} /> {doneN}/{w.stops.length}</span>}
+                  <span className="chip">{list.length} จุด</span>
+                  <span className="chip">เดิน {minutes}′</span>
+                  {doneN > 0 && <span className="chip !bg-emerald-500/15 !text-emerald-700 dark:!text-emerald-300"><CheckCircle2 size={12} /> {doneN}/{list.length}</span>}
                 </div>
               </div>
               <ChevronRight size={18} className="mt-3 text-mute" />
@@ -380,7 +384,7 @@ function PrepTab({ day }: { day: Day }) {
           <div className="font-extrabold">{stay.name}</div>
           <div className="text-[13px] text-mute dark:text-white/55">{stay.address} · {day.nightLabel}</div>
           <div className="mt-2 text-[13px]">{stay.fromStation}</div>
-          <Ext href={gWalk(stay)} className="btn btn-primary mt-3 w-full"><Navigation size={16} /> นำทางไปที่พัก</Ext>
+          <Ext href={gHome(stay)} className="btn btn-primary mt-3 w-full"><Navigation size={16} /> นำทางไปที่พัก</Ext>
         </div>
       </Section>
     </>

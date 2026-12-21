@@ -1,3 +1,4 @@
+import { defaultMode, walkPlan } from '../lib/walkPlan'
 import { useMemo, useState } from 'react'
 import {
   Navigation, Camera, Ticket, TrainFront, Home, Shuffle, CheckCircle2, AlertTriangle, ChevronRight, Sunrise, Sunset, Moon,
@@ -10,10 +11,10 @@ import { PLAN_B, MISSED } from '../data/planb'
 import { COUNTDOWN, DOCUMENTS, NIGHT_CHECK } from '../data/reference'
 import { useNow, nowMs } from '../lib/clock'
 import { todayView, tripStatus, urgency, isMorning, baseEvents, type TimedEvent } from '../lib/engine'
-import { useStore, markBoard, markDone, toggleCheck, setPlanB, dismiss, addAdjust, clearAdjust, setSetting } from '../lib/store'
-import { summarize, lateNow, headwayMin, HEADWAY_NOTE } from '../lib/replan'
+import { getState, useStore, markBoard, markDone, toggleCheck, setPlanB, dismiss, addAdjust, clearAdjust, setSetting } from '../lib/store'
+import { summarize, lateNow, HEADWAY_NOTE } from '../lib/replan'
 import { seatFor } from '../lib/seat'
-import { useGeoWhen, freshFix, distance, walkMinutes, fmtDist, placeCoord, enableGps } from '../lib/geo'
+import { currentFix, useGeoWhen, freshFix, distance, walkMinutes, fmtDist, placeCoord, enableGps } from '../lib/geo'
 import type { LiveConn } from '../lib/sbb'
 import { fmtClock, fmtDur, zEpoch, bkkClock, thDate, daysBetween } from '../lib/time'
 import { gWalk, gSearch, gTransit, gTransitHere, SBB } from '../lib/links'
@@ -21,6 +22,7 @@ import { go } from '../lib/router'
 import { gHome, shareMyLocation } from '../lib/share'
 import { open, toast } from '../lib/bus'
 import { WeatherCard } from '../components/Weather'
+import { usableService } from '../lib/service'
 import LiveTrain from '../components/LiveTrain'
 import CalendarCard from '../components/CalendarCard'
 import AltitudeCard from '../components/AltitudeCard'
@@ -235,7 +237,7 @@ function TripDay({ day, now }: { day: Day; now: number }) {
               <div className="flex items-center gap-2 font-extrabold text-swiss"><AlertTriangle size={18} /> พลาด {ev.start} {ev.title}</div>
               <p className="mt-1.5 text-[14px] leading-relaxed">{row?.next ?? ev.missed ?? 'เปิด SBB ค้นรอบถัดไปจากตำแหน่งปัจจุบัน แล้วตัดจุดที่ไม่บังคับออก'}</p>
               {liveable(ev) && <LiveTrain from={ev.from!} to={ev.to!} planned={ev.s} mode="next" auto className="mt-2" onPick={(c) => takeService(day, ev, c)} />}
-              <ReplanFallback day={day} ev={ev} />
+
               <div className="mt-3 flex gap-2">
                 <Ext href={ev.to ? gTransitHere(ev.to) : SBB} className="btn btn-red flex-1 text-[14px]"><TrainFront size={17} /> หารอบใหม่</Ext>
                 <button className="btn btn-soft text-[14px]" onClick={() => dismiss(`miss:${id}`)}>รับทราบ</button>
@@ -430,6 +432,7 @@ function ConfirmCard({ day, ev }: { day: Day; ev: TimedEvent }) {
 }
 
 function NowCard({ day, v, now }: { day: Day; v: ReturnType<typeof todayView>; now: number }) {
+  const energy = useStore(s => s.settings.energy)
   const [showSteps, setShowSteps] = useState(true)
   const ev = v.current
   const board = useStore((s) => (ev ? s.board[ev.id] : undefined))
@@ -451,6 +454,7 @@ function NowCard({ day, v, now }: { day: Day; v: ReturnType<typeof todayView>; n
   const travelling = ev.depart && board === 'boarded'
   const inConfirm = ev.depart && !board && now >= ev.s
   const walk = ev.walkId ? walkById(ev.walkId)?.walk : undefined
+  const tour = walk && walkPlan(walk, defaultMode(energy))
   const pct = ev.e > ev.s ? (now - ev.s) / (ev.e - ev.s) : 0
   return (
     <div className="relative z-10 mt-3 card overflow-hidden">
@@ -511,7 +515,7 @@ function NowCard({ day, v, now }: { day: Day; v: ReturnType<typeof todayView>; n
             <Footprints size={20} className="text-forest dark:text-emerald-300" />
             <div className="flex-1">
               <div className="text-[14px] font-extrabold">ทัวร์เดิน {walk.title}</div>
-              <div className="text-[12px] text-mute dark:text-white/55">{walk.stops.length} จุด · เดิน {walk.totals.walk} นาที · จุดถัดไปและนำทาง</div>
+              <div className="text-[12px] text-mute dark:text-white/55">{tour?.list.length} จุด · เดิน {tour?.minutes} นาที · จุดถัดไปและนำทาง</div>
             </div>
             <ChevronRight size={18} />
           </button>
@@ -648,7 +652,17 @@ export function SeatTip({ day, ev, className, compact }: { day: Day; ev: TimedEv
 
 /** The group takes a specific live service instead of the planned one. */
 function takeService(day: Day, ev: TimedEvent, c: LiveConn) {
-  addAdjust(day.n, { from: ev.id, at: nowMs(), mode: 'dep', depAt: c.dep })
+  const now = nowMs()
+  const fix = currentFix()
+  const station = placeCoord(ev.from)
+  const { settings, sim } = getState()
+  const meters = !sim.on && settings.gps && station && freshFix(fix) ? distance(fix, station) : 0
+  const walk = meters > 60 && meters <= 3000 ? walkMinutes(meters, settings.energy === 'relax') : 0
+  if (!usableService(c, now + walk * 60000, ev.shift?.orig.s ?? ev.s)) {
+    toast('รอบนี้เวลาไม่พอหรือไม่มีเวลาถึง · อัปเดตตารางอีกครั้ง')
+    return
+  }
+  addAdjust(day.n, { from: ev.id, at: now, mode: 'dep', depAt: c.dep, arrAt: c.arr! })
   markBoard(ev.id, null)
   dismiss(`miss:${ev.id}`)
   toast(`ปรับแผนแล้ว · ขึ้น ${c.depHM} · ดูแผนใหม่ด้านบน`)
@@ -667,27 +681,7 @@ function replanNow(day: Day, v: ReturnType<typeof todayView>, now: number) {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-/** Without live data: assume the next (or the one after) service. */
-function ReplanFallback({ day, ev }: { day: Day; ev: TimedEvent }) {
-  if (!ev.depart || ev.kind === 'taxi') return null
-  const h = headwayMin(ev.kind)
-  const pick = (n: number) => {
-    addAdjust(day.n, { from: ev.id, at: nowMs(), mode: 'late', delay: (n - 1) * h + 1 })
-    markBoard(ev.id, null)
-    dismiss(`miss:${ev.id}`)
-    toast('ปรับแผนแล้ว · เวลาเป็นค่าประมาณ เช็กกับป้ายในสถานี')
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-  return (
-    <div className="mt-2">
-      <div className="text-[12px] font-bold text-mute dark:text-white/55">ไม่มีเวลาสด? ให้แอปปรับแผนจากรอบโดยประมาณ</div>
-      <div className="mt-1.5 grid grid-cols-2 gap-2">
-        <button className="btn btn-soft h-10 text-[13px]" onClick={() => pick(1)}>รอบถัดไป ~{fmtClock(ev.s + h * 60000)}</button>
-        <button className="btn btn-soft h-10 text-[13px]" onClick={() => pick(2)}>รอบหลังจากนั้น ~{fmtClock(ev.s + 2 * h * 60000)}</button>
-      </div>
-    </div>
-  )
-}
+
 
 function ReplanCard({ day, events, now }: { day: Day; events: TimedEvent[]; now: number }) {
   const adj = useStore((s) => s.adjust[day.n])
@@ -793,10 +787,12 @@ function QuickActions({ day, v }: { day: Day; v: ReturnType<typeof todayView> })
   const stay = stayById(day.stayId)
   const ev = v.current ?? v.next
   const transit = [v.current, ...v.events.filter((e) => !v.past.has(e.id))].find((e) => e && e.depart && e.from && e.to)
-  const walk = ev?.walkId ? walkById(ev.walkId)?.walk : day.walks[0]
-  const navTarget = walk?.stops.find((s) => s.at >= (ev?.start ?? '00:00')) ?? walk?.stops[0]
+  const state = useStore(s => s)
+  const walk = ev?.walkId ? walkById(ev.walkId)?.walk : undefined
+  const navTarget = walk && walkPlan(walk, defaultMode(state.settings.energy)).list.find(x => !state.stops[x.key])?.s
+  const station = placeCoord(transit?.from)
   const items = [
-    { icon: Navigation, label: 'นำทาง', href: navTarget ? gWalk(navTarget) : gSearch(stay.address), sub: navTarget?.name },
+    { icon: Navigation, label: 'นำทาง', href: navTarget ? gWalk(navTarget) : station ? gWalk(station) : transit?.from ? gSearch(transit.from + ' station') : gHome(stay), sub: navTarget?.name ?? transit?.from },
     { icon: TrainFront, label: 'เช็กรถ', href: transit?.from && transit?.to ? gTransit(transit.from, transit.to) : SBB },
     { icon: Ticket, label: 'ตั๋ว/พาส', onClick: () => (day.showThis ? open({ kind: 'show', text: day.showThis, title: 'ยื่นให้พนักงาน' }) : go('kit/pass')) },
     { icon: Home, label: 'กลับที่พัก', href: gHome(stay) },

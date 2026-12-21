@@ -10,6 +10,7 @@ export const dayByN = (n: number): Day => DAYS[Math.min(Math.max(n, 1), 7) - 1]
 export const dayByDate = (iso: string): Day | undefined => DAYS.find((d) => d.date === iso)
 
 export function walkById(id: string): { walk: Walk; day: Day } | undefined {
+  if (id === 'zermatt-village') id = 'zermatt-village-pm'
   for (const day of DAYS) {
     const walk = day.walks.find((w) => w.id === id)
     if (walk) return { walk, day }

@@ -45,7 +45,7 @@ export type AiProvider = 'claude' | 'openrouter'
 
 /** A correction to today's plan, applied on top of the original timetable (see lib/replan). */
 export type Adjust =
-  | { from: string; at: number; mode: 'dep'; depAt: number }
+  | { from: string; at: number; mode: 'dep'; depAt: number; arrAt?: number }
   | { from: string; at: number; mode: 'late' | 'extend'; delay: number }
 
 export interface State {
@@ -143,16 +143,25 @@ let realState: State | null = null
 const listeners = new Set<() => void>()
 let saveTimer: number | undefined
 
+function flush() {
+  if (saveTimer === undefined) return
+  window.clearTimeout(saveTimer)
+  saveTimer = undefined
+  try {
+    localStorage.setItem(KEY, JSON.stringify(realState ?? state))
+  } catch {
+    console.warn('ALPEN: local save failed')
+
+  }
+}
 function persist() {
   window.clearTimeout(saveTimer)
-  saveTimer = window.setTimeout(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(realState ?? state))
-    } catch {
-      /* storage full: keep in memory */
-    }
-  }, 120)
+  saveTimer = window.setTimeout(flush, 120)
 }
+window.addEventListener('pagehide', flush)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) flush()
+})
 
 export function getState() {
   return state
@@ -220,7 +229,9 @@ export function markBoard(id: string, v: 'boarded' | 'missed' | null) {
     const b = { ...s.board }
     if (v) b[id] = v
     else delete b[id]
-    return { ...s, board: b }
+    const dismissed = { ...s.dismissed }
+    if (v === 'missed') delete dismissed[`miss:${id}`]
+    return { ...s, board: b, dismissed }
   })
 }
 
@@ -264,6 +275,16 @@ export function exportData(): string {
 
 export function importData(json: string) {
   const parsed = JSON.parse(json) as State
-  if (parsed?.v !== 1) throw new Error('ไฟล์ไม่ใช่ข้อมูล ALPEN')
+  const invalidField = Object.keys(initial).some(k => {
+    if (k === 'v') return false
+    const value = parsed?.[k as keyof State]
+    if (value === undefined) return false
+    return !value || typeof value !== 'object' || Array.isArray(value) !== Array.isArray(initial[k as keyof State])
+  })
+  if (parsed?.v !== 1 || invalidField || !parsed.settings || !parsed.stops ||
+    Object.values(parsed.adjust ?? {}).some(a => !Array.isArray(a) || a.some(x =>
+      !x || typeof x.from !== 'string' || !Number.isFinite(x.at) ||
+      (x.mode === 'dep' ? !Number.isFinite(x.depAt) || (x.arrAt != null && !(Number.isFinite(x.arrAt) && x.arrAt > x.depAt))
+        : !['late', 'extend'].includes(x.mode) || !Number.isFinite(x.delay))))) throw new Error('ไฟล์ไม่ใช่ข้อมูล ALPEN')
   setState((s) => ({ ...initial, ...parsed, sim: s.sim, bookingRefs: s.bookingRefs, settings: { ...initial.settings, ...parsed.settings, apiKey: s.settings.apiKey, orKey: s.settings.orKey } }))
 }

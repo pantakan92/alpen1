@@ -76,7 +76,7 @@ function cutSuggestions(walkId: string | undefined, minutes: number, imp: Import
     const cands = walk.stops.filter((s) => s.imp === level).reverse()
     for (const s of cands) {
       if (won >= minutes) break
-      if (names.includes(s.name)) continue
+      if (s.lens || /พัก|อุ่น|ห้องน้ำ|นัด|Riedweg/.test(s.name) || names.includes(s.name)) continue
       names.push(s.name)
       won += s.stay + Math.round(s.walk / 2)
     }
@@ -103,10 +103,10 @@ export function applyAdjust(list: TimedEvent[], adj: Adjust[] | undefined): Time
     let e = ev.e
     const x: Shifted = { orig: { s: ev.s, e: ev.e, start: ev.start, end: ev.end } }
 
-    if (a?.mode === 'dep') {
+    if (a?.mode === 'dep' && a.depAt >= ready) {
       // the group takes a known service
       s = a.depAt
-      e = ev.e + (a.depAt - ev.s)
+      e = a.arrAt && a.arrAt > s ? a.arrAt : s + dur
       x.catch = 'ok'
     } else {
       let r = ready
@@ -116,8 +116,8 @@ export function applyAdjust(list: TimedEvent[], adj: Adjust[] | undefined): Time
           if (behind && Number.isFinite(r)) x.catch = r > ev.s - PLATFORM ? 'tight' : 'ok'
           if (x.catch === 'ok' || !behind) behind = false
         } else {
-          const h = (HEADWAY[ev.kind] ?? 30) * MIN
-          const shift = Math.ceil((r - ev.s) / h) * h
+          const h = (/Gornergrat|Riffelberg/i.test(ev.title) ? 24 : HEADWAY[ev.kind] ?? 30) * MIN
+          const shift = Math.ceil((r + PLATFORM - ev.s) / h) * h
           s = ev.s + shift
           e = ev.e + shift
           x.catch = 'missed'
@@ -141,7 +141,7 @@ export function applyAdjust(list: TimedEvent[], adj: Adjust[] | undefined): Time
           if (ev.kind === 'deadline' && e > ev.e) x.critical = true
         }
         // the activity in progress runs over: it ends later
-        if (a) e += a.delay * MIN
+        if (a && a.mode !== 'dep') e += a.delay * MIN
       }
     }
 
