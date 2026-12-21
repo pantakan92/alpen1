@@ -1,1 +1,11 @@
-{"name":"alpen-family","private":true,"scripts":{"deploy":"wrangler deploy"},"devDependencies":{"wrangler":"^4.60.0"}}
+{
+  "name": "alpen-family",
+  "private": true,
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "build": "node --check index.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.60.0"
+  }
+}
