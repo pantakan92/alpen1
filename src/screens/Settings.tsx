@@ -1,5 +1,6 @@
+import { login, logout, provisioned, useFamily } from '../lib/family'
 import { useRef, useState } from 'react'
-import { Download, Upload, RotateCcw, Bell, Moon, Type, BatteryLow, Bot, Phone, FlaskConical, Info, Share2, Eye, EyeOff, Smartphone, LocateFixed, Volume2, Globe, MapPinned, ExternalLink } from 'lucide-react'
+import { Download, Upload, RotateCcw, Bell, Moon, Type, BatteryLow, Bot, Phone, FlaskConical, Info, Share2, Smartphone, LocateFixed, Volume2, Globe, MapPinned } from 'lucide-react'
 import { PHOTO_CREDITS } from '../data/places'
 import { useStore, setSetting, exportData, importData, resetTripProgress, type Energy, type Theme, type AiProvider } from '../lib/store'
 import { enableGps } from '../lib/geo'
@@ -7,13 +8,15 @@ import { speak } from '../lib/speech'
 import { isStandalone } from '../lib/pwa'
 import { back } from '../lib/router'
 import { open, toast, confirmAsk } from '../lib/bus'
-import { PageHeader, Section, Segmented, Toggle, Ext } from '../components/ui'
+import { PageHeader, Section, Segmented, Toggle } from '../components/ui'
 import CalendarCard from '../components/CalendarCard'
 
 export default function SettingsView() {
   const s = useStore((x) => x.settings)
   const sim = useStore((x) => x.sim.on)
-  const [showKey, setShowKey] = useState(false)
+  const signedIn = useFamily()
+  const [pending, setPending] = useState(false)
+  const password = useRef<HTMLInputElement>(null)
   const file = useRef<HTMLInputElement>(null)
 
   const enableNotify = async (v: boolean) => {
@@ -113,34 +116,31 @@ export default function SettingsView() {
         <Section title="Ask ALPEN · AI" kicker="ไม่บังคับ">
           <div className="card divide-y divide-black/5 dark:divide-white/5">
             <div className="p-4">
-              <div className="flex items-center gap-2 text-[14.5px] font-bold"><Bot size={17} /> ผู้ให้บริการ AI</div>
-              <p className="mt-1 text-[12.5px] leading-relaxed text-mute dark:text-white/55">
-                ไม่ใส่ key ก็ใช้ได้: ALPEN ตอบจากข้อมูลทริปแบบออฟไลน์ · ใส่ key เพื่อถามอะไรก็ได้ (มีค่าใช้จ่ายตามการใช้งานในบัญชีของคุณ) · key เก็บในเครื่องนี้เท่านั้น ไม่ถูกส่งออกในไฟล์สำรอง
-              </p>
-              <Segmented<AiProvider> value={s.aiProvider} onChange={(v) => setSetting('aiProvider', v)} size="sm" options={[{ v: 'claude', label: 'Claude (Anthropic)' }, { v: 'openrouter', label: 'OpenRouter' }]} />
-              {s.aiProvider === 'claude' ? (
-                <>
-                  <KeyInput value={s.apiKey} placeholder="sk-ant-…" show={showKey} onShow={() => setShowKey((x) => !x)} onChange={(v) => setSetting('apiKey', v)} />
-                  <p className="mt-2 text-[12px] text-mute dark:text-white/55">สร้าง key ที่ Anthropic Console (console.anthropic.com)</p>
-                </>
-              ) : (
-                <>
-                  <KeyInput value={s.orKey} placeholder="sk-or-…" show={showKey} onShow={() => setShowKey((x) => !x)} onChange={(v) => setSetting('orKey', v)} />
-                  <label className="mt-3 block text-[13px] font-bold">โมเดล</label>
-                  <input value={s.orModel} onChange={(e) => setSetting('orModel', e.target.value.trim())} spellCheck={false} autoCapitalize="off" placeholder="openrouter/auto" className="mt-1 h-11 w-full rounded-xl border border-black/10 bg-white px-3.5 font-mono text-[14px] outline-none focus:border-forest dark:border-white/10 dark:bg-night-2" />
-                  <p className="mt-2 text-[12px] leading-relaxed text-mute dark:text-white/55">
-                    สร้าง key และเติมเครดิตที่ openrouter.ai · ใส่ชื่อโมเดลตามที่หน้า Models แสดง (เช่น <span className="font-mono">openrouter/auto</span> ให้ระบบเลือกให้) ·{' '}
-                    <Ext href="https://openrouter.ai/models" className="inline-flex items-center gap-0.5 font-bold text-forest dark:text-emerald-300">ดูรายชื่อโมเดล <ExternalLink size={12} /></Ext>
-                  </p>
-                </>
-              )}
+              <div className="flex items-center gap-2 text-[14.5px] font-bold"><Bot size={17} /> AI สำหรับครอบครัว</div>
+              <p className="my-3 text-sm">{!provisioned || sim ? 'ตอบจากแผนในเครื่อง · AI ออนไลน์ยังไม่เปิดใช้งาน' : 'ส่งแผนทริปและแชตล่าสุดสูงสุด 8 ข้อความผ่าน OpenRouter เมื่อออนไลน์ หลีกเลี่ยงข้อมูลส่วนตัวและรหัสจอง'}</p>
+              {provisioned && !sim && (signedIn ? <>
+                <Segmented<AiProvider> value={s.aiProvider} onChange={v=>setSetting('aiProvider',v)} size="sm" options={[{v:'quick',label:'Quick · ตอบไว'},{v:'smart',label:'Smart · วิเคราะห์'}]}/>
+                <button className="btn btn-soft mt-3" onClick={logout}>ออกจากระบบ AI</button>
+              </> : <form onSubmit={async e=>{
+                e.preventDefault()
+                const value=password.current!.value.trim()
+                password.current!.value=''
+                if(!/^[a-zA-Z0-9_-]{24,128}$/.test(value)||value.startsWith('sk-'))return toast('ใช้รหัสสมาชิก ห้ามใส่ API key')
+                setPending(true)
+                try {await login(value);toast('เชื่อมต่อ AI แล้ว')}catch{toast('เข้าสู่ระบบไม่ได้ ตรวจรหัสหรือเครือข่าย')}finally{setPending(false)}
+              }}>
+                <input ref={password} type="password" required autoComplete="off" aria-label="รหัสสมาชิก" placeholder="รหัสสมาชิก (ไม่ใช่ API Key)" className="w-full p-3 rounded-xl border dark:bg-night"/>
+                <button disabled={pending} className="btn btn-primary mt-2">{pending?'กำลังตรวจสอบ…':'เข้าใช้ AI จนกว่าจะปิดแอป'}</button>
+              </form>)}
             </div>
+            {signedIn && !sim && <>
             <Line icon={Globe} title="ค้นเว็บเมื่อจำเป็น" sub="ตอบเรื่องที่เปลี่ยนบ่อยได้ (เวลาเปิดวันนี้ งานอีเวนต์ ข่าว) · มีค่าใช้จ่ายเพิ่มต่อการค้น">
               <Toggle label="ค้นเว็บ" on={s.webSearch} onChange={(v) => setSetting('webSearch', v)} />
             </Line>
             <Line icon={MapPinned} title="ส่งตำแหน่งให้ AI" sub="ให้ AI แนะนำจากจุดที่อยู่จริง · พิกัดถูกส่งไปยังผู้ให้บริการ AI ที่เลือก (ต้องเปิดใช้ตำแหน่ง)">
               <Toggle label="ส่งตำแหน่งให้ AI" on={s.aiLocation} onChange={(v) => setSetting('aiLocation', v)} />
             </Line>
+            </>}
           </div>
         </Section>
 
@@ -200,18 +200,6 @@ export default function SettingsView() {
   )
 }
 
-function KeyInput({ value, placeholder, show, onShow, onChange }: { value: string; placeholder: string; show: boolean; onShow: () => void; onChange: (v: string) => void }) {
-  return (
-    <>
-      <div className="mt-3 flex gap-2">
-        <input type={show ? 'text' : 'password'} autoComplete="off" spellCheck={false} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value.trim())} className="h-12 min-w-0 flex-1 rounded-xl border border-black/10 bg-white px-3.5 font-mono text-[14px] outline-none focus:border-forest dark:border-white/10 dark:bg-night-2" />
-        <button className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-black/[0.05] dark:bg-white/10" onClick={onShow} aria-label={show ? 'ซ่อน' : 'แสดง'}>{show ? <EyeOff size={18} /> : <Eye size={18} />}</button>
-      </div>
-      {value && <button className="mt-2 text-[12.5px] font-bold text-swiss" onClick={() => onChange('')}>ลบ key</button>}
-    </>
-  )
-}
-
 function Line({ icon: I, title, sub, children }: { icon: typeof Moon; title: string; sub: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center gap-3 p-4">
@@ -221,3 +209,4 @@ function Line({ icon: I, title, sub, children }: { icon: typeof Moon; title: str
     </div>
   )
 }
+

@@ -1,3 +1,4 @@
+import { useFamily } from '../lib/family'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Phone, Siren, Building2, Home, Navigation, MapPinned, Heart, Volume2, ChevronRight, Send, Loader2, Sparkles, Trash2, Cloud, TrainFront, Clock, Snowflake,
@@ -11,7 +12,7 @@ import { useOverlay, close, open, toast, confirmAsk } from '../lib/bus'
 import { useStore, setState, setPlanB, addAdjust, markBoard, getState, type ChatMsg } from '../lib/store'
 import { nowMs, useNow, startSim, stopSim, shiftSim } from '../lib/clock'
 import { tripStatus, todayView, timedEvents } from '../lib/engine'
-import { offlineAnswer, askClaude, askOpenRouter, aiError } from '../lib/ask'
+import { offlineAnswer, askOnline, aiError } from '../lib/ask'
 import { gWalk, gTransitHere, SBB, tel, METEO } from '../lib/links'
 import { speak, canSpeak, stopSpeak } from '../lib/speech'
 import { zEpoch, fmtClock, zParts, thDate } from '../lib/time'
@@ -443,8 +444,28 @@ const SUGGEST = ['ตอนนี้ต้องทำอะไร', 'รถข�
 function Ask({ initial }: { initial?: string }) {
   const chat = useStore((s) => s.chat)
   const ai = useStore((s) => s.settings)
-  const ready = ai.aiProvider === 'openrouter' ? !!ai.orKey : !!ai.apiKey
-  const providerName = ai.aiProvider === 'openrouter' ? 'OpenRouter' : 'Claude'
+  const sim = useStore(s=>s.sim.on)
+  const ready = useFamily() && !sim
+  const [photo,setPhoto]=useState<string>()
+  const [converting,setConverting]=useState(false)
+  async function attach(file:File){
+    setConverting(true)
+    try {
+      if(file.size>15000000 || !/^image\/(jpeg|png|webp)$/.test(file.type))throw Error()
+      const bitmap=await createImageBitmap(file)
+      const scale=Math.min(1,1280/Math.max(bitmap.width,bitmap.height))
+      const canvas=document.createElement('canvas')
+      canvas.width=Math.max(1,Math.round(bitmap.width*scale))
+      canvas.height=Math.max(1,Math.round(bitmap.height*scale))
+      canvas.getContext('2d')!.drawImage(bitmap,0,0,canvas.width,canvas.height)
+      bitmap.close()
+      const url=canvas.toDataURL('image/jpeg',0.78)
+      if(url.length>1450000)throw Error()
+      setPhoto(url)
+    } catch {toast('เปิดรูปไม่ได้ ลองใช้ JPEG ขนาดเล็กลง')}
+    finally{setConverting(false)}
+  }
+  const providerName = 'OpenRouter'
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [live, setLive] = useState('')
@@ -456,7 +477,8 @@ function Ask({ initial }: { initial?: string }) {
 
   const send = async (q: string) => {
     const question = q.trim()
-    if (!question || busy) return
+    if (!question || busy || converting) return
+    if(photo && (!ready || !navigator.onLine)) return toast('ต้องออนไลน์เพื่อวิเคราะห์รูป')
     setText('')
     const userMsg: ChatMsg = { role: 'user', text: question, ts: Date.now() }
     push(userMsg)
@@ -470,12 +492,12 @@ function Ask({ initial }: { initial?: string }) {
     const c = new AbortController()
     ctrl.current = c
     try {
-      const history = [...chat.slice(-12), userMsg]
-      const opts = { web: ai.webSearch, onText: setLive, signal: c.signal }
-      const r = ai.aiProvider === 'openrouter' ? await askOpenRouter(history, ai.orKey, ai.orModel, nowMs(), opts) : await askClaude(history, ai.apiKey, nowMs(), opts)
-      push({ role: 'assistant', text: r.text || offlineAnswer(question, nowMs()), ts: Date.now(), src: r.text ? ai.aiProvider : 'offline', web: r.text ? r.web : undefined })
+      const history = [...chat.slice(-7), userMsg]
+      const r = await askOnline(history, nowMs(), c.signal, photo)
+      setPhoto(undefined)
+      push({ role: 'assistant', text: r.text || offlineAnswer(question, nowMs()), ts: Date.now(), src: r.text ? 'openrouter' : 'offline', web: r.text ? r.web : undefined })
     } catch (e) {
-      const msg = aiError(e, ai.aiProvider)
+      const msg = aiError(e)
       push({ role: 'assistant', text: `${offlineAnswer(question, nowMs())}\n\n(${msg})`, ts: Date.now(), src: 'offline' })
     } finally {
       setBusy(false)
@@ -504,7 +526,7 @@ function Ask({ initial }: { initial?: string }) {
         {chat.length === 0 && (
           <div className="rounded-2xl bg-glacier/60 p-4 text-[14px] leading-relaxed dark:bg-white/5">
             สวัสดีครับ ผมรู้แผนทริปทั้ง 7 วัน ถามได้เลย เช่น รถขบวนต่อไป ห้องน้ำ ที่พัก แผนสำรอง แปลงเงิน
-            <div className="mt-2 text-[12.5px] text-mute dark:text-white/55">{ready ? `เชื่อมต่อ ${providerName} แล้ว · รู้เวลา แผนวันนี้${ai.gps && ai.aiLocation ? ' และตำแหน่งของคุณ' : ''} · ออฟไลน์จะตอบจากข้อมูลในเครื่อง` : 'โหมดออฟไลน์ · ตอบจากข้อมูลทริปในเครื่อง (ใส่ API key ในตั้งค่าเพื่อถามอะไรก็ได้)'}</div>
+            <div className="mt-2 text-[12.5px] text-mute dark:text-white/55">{ready ? `เชื่อมต่อ ${providerName} แล้ว · รู้เวลา แผนวันนี้${ai.gps && ai.aiLocation ? ' และตำแหน่งของคุณ' : ''} · ออฟไลน์จะตอบจากข้อมูลในเครื่อง` : 'โหมดออฟไลน์ · ตอบจากข้อมูลทริปในเครื่อง'}</div>
           </div>
         )}
         {chat.map((m, i) => <Bubble key={i} m={m} />)}
@@ -526,8 +548,12 @@ function Ask({ initial }: { initial?: string }) {
               <Globe size={13} /> ค้นเว็บ{ai.webSearch ? ' เปิด' : ''}
             </button>
           )}
-          {SUGGEST.map((s) => <button key={s} onClick={() => send(s)} disabled={busy} className="h-8 shrink-0 rounded-full bg-black/[0.05] px-3 text-[12.5px] font-semibold disabled:opacity-50 dark:bg-white/[0.08]">{s}</button>)}
+          {!photo && SUGGEST.map((s) => <button key={s} onClick={() => send(s)} disabled={busy} className="h-8 shrink-0 rounded-full bg-black/[0.05] px-3 text-[12.5px] font-semibold disabled:opacity-50 dark:bg-white/[0.08]">{s}</button>)}
         </div>
+        {ready && <div className="flex items-center gap-2 text-sm pb-2">
+          {photo ? <><img className="h-14 w-14 object-cover" src={photo} alt="รูปที่จะส่ง"/><button onClick={()=>setPhoto(undefined)} disabled={busy}>เอารูปออก</button><span>ส่งรูปให้ AI พร้อมคำถาม</span></> :
+          <><label className="chip cursor-pointer">{converting?'กำลังย่อรูป…':'แนบรูป'}<input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" disabled={busy||converting} onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void attach(f)}}/></label><span>ปิดบังข้อมูลส่วนตัวและ QR ก่อนส่ง</span></>}
+        </div>}
         <form onSubmit={(e) => { e.preventDefault(); send(text) }} className="flex items-end gap-2 pb-1">
           {chat.length > 0 && !busy && (
             <button type="button" onClick={() => { void confirmAsk('ล้างแชททั้งหมด?', 'ล้าง').then((ok) => ok && setState((s) => ({ ...s, chat: [] }))) }} className="grid h-12 w-10 shrink-0 place-items-center text-mute" aria-label="ล้างแชท"><Trash2 size={18} /></button>
@@ -623,3 +649,4 @@ function Sim() {
     </div>
   )
 }
+

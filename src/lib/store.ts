@@ -41,7 +41,7 @@ export interface ChatMsg {
   web?: boolean
 }
 
-export type AiProvider = 'claude' | 'openrouter'
+export type AiProvider = 'quick' | 'smart'
 
 /** A correction to today's plan, applied on top of the original timetable (see lib/replan). */
 export type Adjust =
@@ -56,7 +56,6 @@ export interface State {
     large: boolean
     saver: boolean
     notify: boolean
-    apiKey: string
     sonPhone: string
     leader: string
     onboarded: boolean
@@ -65,8 +64,6 @@ export interface State {
     /** read the stop story aloud on automatic arrival */
     voice: boolean
     aiProvider: AiProvider
-    orKey: string
-    orModel: string
     webSearch: boolean
     /** send the current position to the AI provider with each question */
     aiLocation: boolean
@@ -98,15 +95,12 @@ const initial: State = {
     large: false,
     saver: false,
     notify: false,
-    apiKey: '',
     sonPhone: '',
     leader: '',
     onboarded: false,
     gps: false,
     voice: false,
-    aiProvider: 'claude',
-    orKey: '',
-    orModel: 'openrouter/auto',
+    aiProvider: 'quick',
     webSearch: false,
     aiLocation: false,
   },
@@ -125,11 +119,22 @@ const initial: State = {
   adjust: {},
 }
 
+function sanitize(parsed: Partial<State>) {
+  const settings = parsed.settings as (State['settings'] & {apiKey?: string;orKey?:string;orModel?:string}) | undefined
+  if (!settings) return
+  delete settings.apiKey
+  delete settings.orKey
+  delete settings.orModel
+  if (settings.aiProvider !== 'smart') settings.aiProvider = 'quick'
+}
+
 function load(): State {
   try {
     const raw = localStorage.getItem(KEY)
     if (!raw) return initial
     const parsed = JSON.parse(raw) as Partial<State>
+    sanitize(parsed)
+    try { localStorage.setItem(KEY, JSON.stringify(parsed)) } catch { /* private mode */ }
     return { ...initial, ...parsed, settings: { ...initial.settings, ...(parsed.settings ?? {}), aiLocation: parsed.settings?.aiLocationConsent === true && parsed.settings.aiLocation === true }, sim: { ...initial.sim } }
   } catch {
     return initial
@@ -161,7 +166,7 @@ export function setState(fn: (s: State) => State) {
   if (!state.sim.on && next.sim.on) {
     realState = state
     // All mutations during simulation affect an isolated in-memory copy.
-    state = { ...structuredClone(next), settings: { ...next.settings, gps: false, notify: false, aiLocation: false, apiKey: '', orKey: '' } }
+    state = { ...structuredClone(next), settings: { ...next.settings, gps: false, notify: false, aiLocation: false } }
   } else if (state.sim.on && !next.sim.on && realState) {
     state = realState
     realState = null
@@ -257,11 +262,13 @@ export function clearAdjust(day: number) {
 
 export function exportData(): string {
   const saved = realState ?? state
-  return JSON.stringify({ ...saved, bookingRefs: {}, settings: { ...saved.settings, apiKey: '', orKey: '' } }, null, 2)
+  return JSON.stringify({ ...saved, bookingRefs: {}, settings: { ...saved.settings } }, null, 2)
 }
 
 export function importData(json: string) {
   const parsed = JSON.parse(json) as State
   if (parsed?.v !== 1) throw new Error('ไฟล์ไม่ใช่ข้อมูล ALPEN')
-  setState((s) => ({ ...initial, ...parsed, sim: s.sim, bookingRefs: s.bookingRefs, settings: { ...initial.settings, ...parsed.settings, apiKey: s.settings.apiKey, orKey: s.settings.orKey } }))
+  sanitize(parsed)
+  setState((s) => ({ ...initial, ...parsed, sim: s.sim, bookingRefs: s.bookingRefs, settings: { ...initial.settings, ...parsed.settings, aiLocation: false, aiLocationConsent: false, aiProvider: s.settings.aiProvider } }))
 }
+
