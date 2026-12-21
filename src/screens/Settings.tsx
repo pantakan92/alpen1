@@ -143,7 +143,7 @@ export default function SettingsView() {
         <Section title="เกี่ยวกับ">
           <div className="card space-y-3 p-4 text-[12.5px] leading-relaxed text-mute dark:text-white/55">
             <p className="flex gap-2"><Info size={15} className="mt-0.5 shrink-0" /> ข้อมูลเวลา ราคา และเวลาเปิดปิดมาจากแผนการเดินทาง (ALPEN Guide v3) อาจเปลี่ยนในวันจริง ตรวจกับ SBB / SNCF / ผู้ให้บริการก่อนเสมอ</p>
-            <p>แผนที่ © OpenStreetMap contributors © CARTO · พยากรณ์อากาศ Open-Meteo.com (CC BY 4.0)</p>
+            <p>แผนที่ © OpenStreetMap contributors · พยากรณ์อากาศ Open-Meteo.com (CC BY 4.0)</p>
             <details>
               <summary className="cursor-pointer font-bold text-ink dark:text-white">เครดิตภาพ (Wikimedia Commons)</summary>
               <ul className="mt-2 space-y-1">

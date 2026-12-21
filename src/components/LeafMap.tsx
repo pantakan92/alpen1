@@ -111,10 +111,10 @@ export default function LeafMap({ pins, line, dashed, className, me, focus, dark
     tiles.current?.remove()
     let ok = 0
     let bad = 0
-    const t = L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? 'dark_all' : 'rastertiles/voyager'}/{z}/{x}/{y}{r}.png`, {
-      subdomains: 'abcd',
+    const t = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>',
+      className: dark ? 'tiles-dark' : '',
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
     })
     t.on('tileload', () => {
       ok++

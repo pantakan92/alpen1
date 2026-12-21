@@ -130,3 +130,5 @@ body {
     linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
 }
 .leaflet-control-attribution { font-size: 10px !important; }
+
+.tiles-dark { filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.7); }
