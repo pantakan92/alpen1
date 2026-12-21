@@ -188,7 +188,7 @@ function PreTrip({ now, daysToGo, zDate }: { now: number; daysToGo: number; zDat
               </div>
             ))}
             <div className="mt-3 rounded-xl bg-glacier/60 px-3 py-2 text-[12.5px] dark:bg-white/5">
-              {FLIGHTS.out.bags} · รหัสจอง <b>{FLIGHTS.out.ref}</b>
+              {FLIGHTS.out.bags} · ดูรหัสจองใน Trip Kit
             </div>
           </div>
         </Section>
@@ -220,7 +220,7 @@ function TripDay({ day, now }: { day: Day; now: number }) {
         {pb && (
           <div className="-mt-4 relative z-10 mb-1 flex items-center gap-3 rounded-2xl bg-gold px-4 py-3 text-white shadow-lg">
             <Shuffle size={20} />
-            <div className="flex-1 text-[14px] font-bold">วันนี้ใช้แผนสำรอง {pb.id} · {pb.title}</div>
+            <div className="flex-1 text-[14px] font-bold">วันนี้ใช้แผนสำรอง {pb.id} · {pb.title}<div className="text-xs font-normal">เวลาโดยประมาณ · ตรวจ SBB ก่อนเดินทาง</div></div>
             <button className="rounded-full bg-white/20 px-3 py-1 text-[12px] font-bold" onClick={() => { setPlanB(day.n, null); toast('กลับไปใช้แผนเดิมแล้ว') }}>
               ยกเลิก
             </button>
@@ -248,7 +248,7 @@ function TripDay({ day, now }: { day: Day; now: number }) {
 
         {morning && !pb && <Briefing day={day} />}
 
-        {v.confirm && <ConfirmCard day={day} ev={v.confirm} now={now} />}
+        {v.confirm && <ConfirmCard day={day} ev={v.confirm} />}
 
         {v.finished ? (
           <DayDone day={day} />
@@ -413,13 +413,12 @@ function Stat({ icon: I, k, v }: { icon: typeof Clock; k: string; v: string }) {
   )
 }
 
-function ConfirmCard({ day, ev, now }: { day: Day; ev: TimedEvent; now: number }) {
-  const left = Math.max(0, 15 - Math.floor((now - ev.s) / 60000))
+function ConfirmCard({ day, ev }: { day: Day; ev: TimedEvent }) {
   return (
     <div className="relative z-10 mt-3 overflow-hidden rounded-[22px] bg-forest p-4 text-white shadow-[var(--shadow-float)]">
       <div className="flex items-center gap-2 text-[12px] font-bold text-gold"><TrainFront size={15} /> {ev.start} ถึงเวลารถออกแล้ว</div>
       <div className="mt-1 text-[20px] font-extrabold leading-tight">{ev.title}</div>
-      <div className="mt-1 text-[13px] text-white/75">ขึ้นรถแล้วหรือยัง? (ถ้าไม่ตอบ แอปจะถือว่าขึ้นแล้วใน {left} นาที)</div>
+      <div className="mt-1 text-[13px] text-white/75">ยังไม่ได้ยืนยันว่าขึ้นรถแล้ว · โปรดตรวจสอบสถานะจริง</div>
       {liveable(ev) && <LiveTrain from={ev.from!} to={ev.to!} planned={ev.s} auto className="mt-2" />}
       <SeatTip day={day} ev={ev} className="mt-2 bg-white/10 text-white" />
       <div className="mt-3 grid grid-cols-2 gap-2">
@@ -449,8 +448,8 @@ function NowCard({ day, v, now }: { day: Day; v: ReturnType<typeof todayView>; n
     )
   }
   const Icon = KIND_ICON[ev.kind]
-  const travelling = ev.depart && (board === 'boarded' || now >= ev.s + 15 * 60000)
-  const inConfirm = ev.depart && !board && now >= ev.s && now < ev.s + 15 * 60000
+  const travelling = ev.depart && board === 'boarded'
+  const inConfirm = ev.depart && !board && now >= ev.s
   const walk = ev.walkId ? walkById(ev.walkId)?.walk : undefined
   const pct = ev.e > ev.s ? (now - ev.s) / (ev.e - ev.s) : 0
   return (
@@ -463,7 +462,7 @@ function NowCard({ day, v, now }: { day: Day; v: ReturnType<typeof todayView>; n
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 text-[12px] font-bold text-gold">
               <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-gold opacity-60" /><span className="relative inline-flex h-2 w-2 rounded-full bg-gold" /></span>
-              {travelling ? 'กำลังเดินทาง' : 'ตอนนี้'} · {KIND_LABEL[ev.kind]}
+              {travelling ? 'กำลังเดินทาง' : inConfirm ? 'ตามแผน · ยังไม่ยืนยัน' : 'ตอนนี้ตามแผน'} · {KIND_LABEL[ev.kind]}
             </div>
             <div className="mt-0.5 text-[21px] font-extrabold leading-tight tracking-tight">{ev.title}</div>
             <div className="mt-0.5 text-[13px] text-mute dark:text-white/55">

@@ -91,14 +91,17 @@ export default function MapScreen() {
     )
   }
 
-  const area = me ?? (day ? stayById(day.stayId) : undefined)
+  const activeDay = day?.n === st.day?.n
+  const planArea = activeDay && !store.planB[dayN] ? nextTarget : null
+  const area = me ?? sel ?? planArea ?? undefined
+  const areaLabel = me ? 'ตำแหน่ง GPS ที่ค้นล่าสุด' : sel ? `ใกล้ ${sel.title}` : planArea ? `ตามแผน · ${planArea.name}` : 'ค้นหาทั่วไป · เลือกหมุดหรือเปิด GPS เพื่อค้นหาใกล้จุดนั้น' 
   const quick = [
     { icon: Bath, label: 'ห้องน้ำ', href: gNear('public toilet', area) },
     { icon: Coffee, label: 'ที่อุ่น', href: gNear('cafe', area) },
     { icon: Utensils, label: 'อาหาร', href: gNear('restaurant', area) },
     { icon: TrainFront, label: 'สถานี', href: gNear('train station', area) },
     { icon: Home, label: 'ที่พัก', href: day || st.day ? gWalk(stayById((day ?? st.day)!.stayId)) : gSearch('Bern Aarbergergasse 26') },
-    ...(nextTarget ? [{ icon: Flag, label: 'จุดถัดไป', href: gWalk(nextTarget) }] : []),
+    ...(activeDay && !store.planB[dayN] && nextTarget ? [{ icon: Flag, label: 'จุดถัดไป', href: gWalk(nextTarget) }] : []),
   ]
 
   return (
@@ -114,6 +117,7 @@ export default function MapScreen() {
               </button>
             ))}
           </div>
+          <div className="mt-2 rounded-lg bg-white/95 px-3 py-1 text-[11px] dark:bg-night-2/95">{areaLabel}{store.planB[dayN] ? " · หมุดแสดงแผนหลัก ไม่ใช่แผนสำรอง" : ""}</div>
           <div className="no-scrollbar mt-2 flex gap-1.5 overflow-x-auto pb-1">
             {quick.map((q) => (
               <Ext key={q.label} href={q.href} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-white/95 px-3 text-[12.5px] font-bold shadow backdrop-blur dark:bg-night-2/95">

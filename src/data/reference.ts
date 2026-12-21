@@ -54,11 +54,11 @@ export const PASS = {
 export type DocStatus = 'done' | 'todo' | 'onsite' | 'check'
 export const DOCUMENTS: { title: string; detail: string; status: DocStatus; ref?: string }[] = [
   { title: 'Swiss Travel Pass 8 วัน', detail: 'ซื้อแล้ว (Klook 2 ธ.ค.) · พิมพ์ A4 + PDF', status: 'done' },
-  { title: 'ตั๋วเครื่องบินขาไป SQ', detail: 'SQ713 + SQ346 · 25 กก.', status: 'done', ref: 'EVZUA7' },
-  { title: 'ตั๋วเครื่องบินขากลับ Oman Air', detail: 'WY154 + WY817 · online check-in 31 ธ.ค.', status: 'done', ref: 'NKVKUT' },
-  { title: 'Airbnb Bern', detail: 'จ่ายครบแล้ว', status: 'done', ref: 'HMHTCZMYJS' },
-  { title: 'Happy Inn Lodge', detail: 'จ่ายที่โรงแรม CHF 358 · ไม่รับ Amex', status: 'onsite', ref: '6931956471' },
-  { title: 'ibis Luzern Kriens', detail: 'จ่ายที่โรงแรม CHF 172.90', status: 'onsite', ref: '5798360411' },
+  { title: 'ตั๋วเครื่องบินขาไป SQ', detail: 'SQ713 + SQ346 · 25 กก.', status: 'done' },
+  { title: 'ตั๋วเครื่องบินขากลับ Oman Air', detail: 'WY154 + WY817 · online check-in 31 ธ.ค.', status: 'done' },
+  { title: 'Airbnb Bern', detail: 'จ่ายครบแล้ว', status: 'done' },
+  { title: 'Happy Inn Lodge', detail: 'จ่ายที่โรงแรม CHF 358 · ไม่รับ Amex', status: 'onsite' },
+  { title: 'ibis budget Hotel Luzern City', detail: 'จ่ายที่โรงแรม CHF 172.90', status: 'onsite' },
   { title: 'ตั๋ว TER Basel ↔ Colmar', detail: 'ซื้อในแอป SNCF Connect ทั้งไป-กลับ', status: 'todo' },
   { title: 'แท็กซี่ Colmar ↔ Eguisheim', detail: 'ไป 10:15 กลับ 13:00 ขอเบอร์คนขับ', status: 'todo' },
   { title: 'มื้อเย็นคืน 31 ธ.ค.', detail: 'Restaurant Des Alpes · ตรวจอีเมลยืนยัน', status: 'check' },

@@ -152,7 +152,7 @@ export default function SettingsView() {
             </button>
             <button className="flex w-full items-center gap-3 p-4 text-left" onClick={() => { void confirmAsk('ล้างความคืบหน้าทริป (จุดที่ไปแล้ว การขึ้นรถ)? รายจ่ายและบันทึกยังอยู่', 'ล้าง').then((ok) => { if (ok) { resetTripProgress(); toast('ล้างแล้ว') } }) }}>
               <RotateCcw size={18} className="text-mute" />
-              <div className="flex-1"><div className="text-[14.5px] font-bold">ล้างความคืบหน้าทริป</div><div className="text-[12.5px] text-mute dark:text-white/55">ใช้หลังทดลองโหมดจำลอง</div></div>
+              <div className="flex-1"><div className="text-[14.5px] font-bold">ล้างความคืบหน้าทริป</div><div className="text-[12.5px] text-mute dark:text-white/55">ล้างข้อมูลทริปจริงเมื่อยืนยัน</div></div>
             </button>
           </div>
         </Section>
